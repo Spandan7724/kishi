@@ -1,9 +1,63 @@
-//! Everything OS- or compositor-specific lives behind this module.
-//! Only Hyprland is implemented for now.
+//! Everything OS- or compositor-specific lives behind this module, as two interfaces:
+//! [`Desktop`] (the compositor: selection, windows, the global shortcut) and [`Session`]
+//! (how kishi gets started: at login, from the app launcher). They vary independently, so
+//! each is chosen on its own. Implemented: Hyprland, and systemd with a freedesktop
+//! launcher entry.
 
 pub mod autostart;
 pub mod hyprland;
 pub mod project;
+pub mod shortcut;
+
+use anyhow::Result;
+
+/// The compositor or window system.
+pub trait Desktop: Send + Sync {
+    /// The selection, focused window, pointer and monitor at the moment the shortcut
+    /// fired, before the popup takes focus.
+    fn capture(&self) -> Capture;
+    /// Put `text` on the clipboard and paste it into `source` once it has focus again.
+    /// The text stays on the clipboard when pasting isn't possible.
+    fn paste_into(&self, source: Option<&WindowInfo>, text: &str) -> Result<()>;
+    /// Make `shortcut` (kishi's text form, e.g. `CTRL + Space`) open kishi, replacing a
+    /// shortcut set before. Fails with one line when it's taken or can't be set.
+    fn apply_shortcut(&self, shortcut: &str) -> Result<()>;
+    /// Keep the shortcut applied for the life of the app, e.g. after the compositor reloads
+    /// its config. `shortcut` returns the current one.
+    fn keep_applied(&self, shortcut: Box<dyn Fn() -> String + Send>);
+    /// Undo what [`Desktop::apply_shortcut`] set up. One line per thing removed.
+    fn remove(&self) -> Vec<String>;
+}
+
+/// How kishi is started.
+pub trait Session: Send + Sync {
+    /// Whether start at login can work here.
+    fn start_at_login_available(&self) -> bool;
+    fn start_at_login(&self) -> bool;
+    fn set_start_at_login(&self, on: bool) -> Result<()>;
+    /// Start the app in the background through the login service, when it's installed.
+    /// `false` means the caller starts it itself.
+    fn start_app(&self) -> bool;
+    /// Keep the app-launcher entry in place and pointing at this binary.
+    fn write_launcher(&self) -> Result<()>;
+    /// Remove the login service and launcher entry. One line per thing removed.
+    fn remove(&self) -> Result<Vec<String>>;
+}
+
+pub fn desktop() -> &'static dyn Desktop {
+    &hyprland::Hyprland
+}
+
+pub fn session() -> &'static dyn Session {
+    &autostart::Systemd
+}
+
+/// Undo everything kishi set up on this computer. Config and keys stay.
+pub fn uninstall() -> Result<Vec<String>> {
+    let mut done = session().remove()?;
+    done.extend(desktop().remove());
+    Ok(done)
+}
 
 /// The window that had focus when the popup was summoned.
 #[derive(Clone, Debug, Default)]

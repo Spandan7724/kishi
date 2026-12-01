@@ -226,7 +226,7 @@ impl Popup {
         let source = self.source.clone();
         self.close(window, cx);
         std::thread::spawn(move || {
-            if let Err(e) = crate::platform::hyprland::paste_into(source.as_ref(), &text) {
+            if let Err(e) = crate::platform::desktop().paste_into(source.as_ref(), &text) {
                 crate::debug!("replace: {e}");
             }
         });

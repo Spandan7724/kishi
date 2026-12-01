@@ -7,14 +7,46 @@ use anyhow::{Context as _, bail};
 
 use serde_json::Value;
 
-use super::{Capture, Monitor, WindowInfo};
+use super::shortcut::{Mods, Shortcut};
+use super::{Capture, Desktop, Monitor, WindowInfo};
+
+/// Hyprland, driven through `hyprctl`, `wl-clipboard` and `wtype`.
+pub struct Hyprland;
+
+impl Desktop for Hyprland {
+    fn capture(&self) -> Capture {
+        capture()
+    }
+
+    fn paste_into(&self, source: Option<&WindowInfo>, text: &str) -> anyhow::Result<()> {
+        paste_into(source, text)
+    }
+
+    fn apply_shortcut(&self, shortcut: &str) -> anyhow::Result<()> {
+        apply(shortcut, false)
+    }
+
+    fn keep_applied(&self, shortcut: Box<dyn Fn() -> String + Send>) {
+        watch_reloads(move || {
+            if let Err(e) = apply(&shortcut(), true) {
+                eprintln!("kishi: {e:#}");
+            }
+        });
+    }
+
+    fn remove(&self) -> Vec<String> {
+        unbind_all(&binds());
+        let _ = eval(lua_disable_blur());
+        vec!["removed the shortcut and blur rule from this Hyprland session".into()]
+    }
+}
 
 /// Longest selection kept; anything longer is cut.
 const MAX_SELECTION_CHARS: usize = 20_000;
 
 /// Log a failing helper tool once per process (with `KISHI_DEBUG`), so a missing
 /// `wl-paste` or `hyprctl` doesn't flood the log; the popup works without them.
-pub fn note_failure(cmd: &str, why: &str) {
+fn note_failure(cmd: &str, why: &str) {
     static SEEN: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
     let mut seen = SEEN.lock().unwrap();
     if !seen.iter().any(|c| c == cmd) {
@@ -51,7 +83,7 @@ fn num(v: &Value, key: &str) -> f32 {
 
 /// Capture selection, focused window, pointer and monitor. The four queries run in
 /// parallel so the whole capture costs about as much as the slowest one.
-pub fn capture() -> Capture {
+fn capture() -> Capture {
     let selection = thread::spawn(|| {
         run("wl-paste", &["--primary", "--no-newline", "--type", "text"])
             .map(|s| s.chars().take(MAX_SELECTION_CHARS).collect::<String>())
@@ -131,7 +163,7 @@ fn wait_until(limit: Duration, mut ok: impl FnMut() -> bool) -> bool {
 /// Put `text` on the clipboard (where it stays), then paste it into the source window
 /// with a virtual Ctrl+V, exactly like a manual paste. Keys are only sent once the popup
 /// is gone and the source window is active again.
-pub fn paste_into(source: Option<&WindowInfo>, text: &str) -> anyhow::Result<()> {
+fn paste_into(source: Option<&WindowInfo>, text: &str) -> anyhow::Result<()> {
     let mut child =
         Command::new("wl-copy").stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().context("wl-copy isn't available")?;
     child.stdin.take().context("wl-copy stdin")?.write_all(text.as_bytes())?;
@@ -165,12 +197,12 @@ pub fn paste_into(source: Option<&WindowInfo>, text: &str) -> anyhow::Result<()>
 // Hyprland's event socket re-applies them on `configreloaded`.
 
 /// Marks kishi's own bind, so it can be found again in `hyprctl binds -j`.
-pub const BIND_DESCRIPTION: &str = "kishi";
+const BIND_DESCRIPTION: &str = "kishi";
 
 const MODS: [(&str, u32); 4] = [("SHIFT", 1), ("CTRL", 4), ("ALT", 8), ("SUPER", 64)];
 
 /// A Lua string literal.
-pub fn lua_str(s: &str) -> String {
+fn lua_str(s: &str) -> String {
     let mut out = String::from("\"");
     for c in s.chars() {
         match c {
@@ -190,44 +222,27 @@ fn shell_word(s: &str) -> String {
     format!("'{}'", s.replace('\'', "'\\''"))
 }
 
-/// Parse `CTRL + Space` into Hyprland's modmask and key. Mods: SUPER, CTRL, ALT, SHIFT.
-pub fn parse_shortcut(s: &str) -> Option<(u32, String)> {
-    let mut mask = 0;
-    let mut key = None;
-    for part in s.split('+').map(str::trim).filter(|p| !p.is_empty()) {
-        let upper = part.to_uppercase();
-        let m = match upper.as_str() {
-            "CONTROL" => Some(4),
-            "WIN" | "META" | "MOD4" | "LOGO" => Some(64),
-            other => MODS.iter().find(|(n, _)| *n == other).map(|(_, v)| *v),
-        };
-        match m {
-            Some(v) => mask |= v,
-            None if key.is_none() => key = Some(part.to_string()),
-            None => return None,
-        }
-    }
-    Some((mask, key?))
+/// Hyprland's modmask bits.
+fn modmask(m: Mods) -> u32 {
+    MODS.iter()
+        .filter(|(name, _)| match *name {
+            "SHIFT" => m.shift,
+            "CTRL" => m.ctrl,
+            "ALT" => m.alt,
+            _ => m.super_,
+        })
+        .map(|(_, bit)| bit)
+        .sum()
 }
 
-/// The canonical text for a shortcut, as written to config and shown in settings.
-pub fn shortcut_text(mask: u32, key: &str) -> String {
-    let mut parts: Vec<String> =
-        [("SUPER", 64), ("CTRL", 4), ("ALT", 8), ("SHIFT", 1)].iter().filter(|(_, v)| mask & v != 0).map(|(n, _)| n.to_string()).collect();
-    let mut k = key.to_string();
-    if k.chars().count() == 1 {
-        k = k.to_uppercase();
-    } else if let Some(first) = k.get(..1) {
-        k = format!("{}{}", first.to_uppercase(), &k[1..]);
-    }
-    parts.push(k);
-    parts.join(" + ")
+fn mods_of(mask: u32) -> Mods {
+    Mods { shift: mask & 1 != 0, ctrl: mask & 4 != 0, alt: mask & 8 != 0, super_: mask & 64 != 0 }
 }
 
 /// The bind calls the global Lua function `kishi_toggle`, which runs `kishi`. Tests
 /// call the same function with `hyprctl eval`, because Hyprland ignores binds for
 /// virtual-keyboard input, so a key press can't be simulated.
-pub fn lua_bind(shortcut: &str, exe: &str) -> String {
+fn lua_bind(shortcut: &str, exe: &str) -> String {
     format!(
         "kishi_toggle = function() hl.dispatch(hl.dsp.exec_cmd({})) end; hl.bind({}, kishi_toggle, {{ description = {} }})",
         lua_str(&shell_word(exe)),
@@ -236,13 +251,13 @@ pub fn lua_bind(shortcut: &str, exe: &str) -> String {
     )
 }
 
-pub fn lua_unbind(shortcut: &str) -> String {
+fn lua_unbind(shortcut: &str) -> String {
     format!("hl.unbind({})", lua_str(shortcut))
 }
 
 /// The blur rule for the popup's namespace. `force` creates it even if this Lua state
 /// already made one (after a config reload, which drops rules).
-pub fn lua_blur_rule(force: bool) -> String {
+fn lua_blur_rule(force: bool) -> String {
     let rule = "hl.layer_rule({ match = { namespace = \"^kishi$\" }, blur = true, ignore_alpha = 0.5, no_anim = true })";
     let outside = "hl.layer_rule({ match = { namespace = \"^kishi-outside$\" }, no_anim = true })";
     if force {
@@ -252,12 +267,12 @@ pub fn lua_blur_rule(force: bool) -> String {
     }
 }
 
-pub fn lua_disable_blur() -> &'static str {
+fn lua_disable_blur() -> &'static str {
     "if kishi_blur ~= nil then kishi_blur:set_enabled(false) end"
 }
 
 /// Run Lua in the live Hyprland session.
-pub fn eval(lua: &str) -> anyhow::Result<()> {
+fn eval(lua: &str) -> anyhow::Result<()> {
     let out = match Command::new("hyprctl").args(["eval", lua]).output() {
         Ok(o) => o,
         Err(e) => {
@@ -273,14 +288,14 @@ pub fn eval(lua: &str) -> anyhow::Result<()> {
 }
 
 #[derive(Clone, Debug)]
-pub struct Bind {
-    pub mask: u32,
-    pub key: String,
-    pub description: String,
-    pub dispatcher: String,
+struct Bind {
+    mask: u32,
+    key: String,
+    description: String,
+    dispatcher: String,
 }
 
-pub fn binds() -> Vec<Bind> {
+fn binds() -> Vec<Bind> {
     json("hyprctl", &["binds", "-j"])
         .and_then(|v| v.as_array().cloned())
         .unwrap_or_default()
@@ -295,27 +310,28 @@ pub fn binds() -> Vec<Bind> {
 }
 
 /// Who already owns this combination (not counting kishi's own bind).
-pub fn conflict(shortcut: &str, binds: &[Bind]) -> Option<String> {
-    let (mask, key) = parse_shortcut(shortcut)?;
+fn conflict(shortcut: &str, binds: &[Bind]) -> Option<String> {
+    let s = Shortcut::parse(shortcut)?;
+    let mask = modmask(s.mods);
     binds
         .iter()
-        .find(|b| b.mask == mask && b.key.eq_ignore_ascii_case(&key) && b.description != BIND_DESCRIPTION)
+        .find(|b| b.mask == mask && b.key.eq_ignore_ascii_case(&s.key) && b.description != BIND_DESCRIPTION)
         .map(|b| if b.description.is_empty() { b.dispatcher.clone() } else { b.description.clone() })
 }
 
 /// Remove every runtime bind kishi made (found by its description).
-pub fn unbind_all(binds: &[Bind]) {
+fn unbind_all(binds: &[Bind]) {
     for b in binds.iter().filter(|b| b.description == BIND_DESCRIPTION) {
-        let _ = eval(&lua_unbind(&shortcut_text(b.mask, &b.key)));
+        let _ = eval(&lua_unbind(&Shortcut { mods: mods_of(b.mask), key: b.key.clone() }.text()));
     }
 }
 
 /// Apply the shortcut and blur to the running session. Returns `Err` with one line when
 /// the shortcut is taken or Hyprland can't be reached.
-pub fn apply(shortcut: &str, force_rule: bool) -> anyhow::Result<()> {
+fn apply(shortcut: &str, force_rule: bool) -> anyhow::Result<()> {
     let exe = std::env::current_exe().context("finding kishi's own path")?;
     let exe = exe.to_string_lossy().replace(" (deleted)", "");
-    if parse_shortcut(shortcut).is_none() {
+    if Shortcut::parse(shortcut).is_none() {
         bail!("{shortcut} isn't a shortcut Hyprland understands");
     }
     let current = binds();
@@ -329,11 +345,6 @@ pub fn apply(shortcut: &str, force_rule: bool) -> anyhow::Result<()> {
     Ok(())
 }
 
-pub fn remove() {
-    unbind_all(&binds());
-    let _ = eval(lua_disable_blur());
-}
-
 fn event_socket() -> Option<std::path::PathBuf> {
     let runtime = std::env::var_os("XDG_RUNTIME_DIR")?;
     let sig = std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE")?;
@@ -342,7 +353,7 @@ fn event_socket() -> Option<std::path::PathBuf> {
 
 /// Block on Hyprland's event socket and call `on_reload` after each config reload. The
 /// thread sleeps in `read`, so it costs nothing while idle.
-pub fn watch_reloads(on_reload: impl Fn() + Send + 'static) {
+fn watch_reloads(on_reload: impl Fn() + Send + 'static) {
     let Some(path) = event_socket() else {
         crate::debug!("no Hyprland event socket; reloads won't re-apply the shortcut");
         return;
@@ -373,14 +384,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn shortcuts() {
-        assert_eq!(parse_shortcut("CTRL + Space"), Some((4, "Space".into())));
-        assert_eq!(parse_shortcut("super+shift+k"), Some((65, "k".into())));
-        assert_eq!(parse_shortcut("CONTROL + ALT + F12"), Some((12, "F12".into())));
-        assert_eq!(parse_shortcut("CTRL + A + B"), None);
-        assert_eq!(parse_shortcut("CTRL"), None);
-        assert_eq!(shortcut_text(4, "space"), "CTRL + Space");
-        assert_eq!(shortcut_text(65, "k"), "SUPER + SHIFT + K");
+    fn modmasks() {
+        let mask = |t: &str| modmask(Shortcut::parse(t).unwrap().mods);
+        assert_eq!(mask("CTRL + Space"), 4);
+        assert_eq!(mask("super+shift+k"), 65);
+        assert_eq!(mask("CONTROL + ALT + F12"), 12);
+        for m in [0, 1, 4, 8, 64, 77] {
+            assert_eq!(modmask(mods_of(m)), m);
+        }
     }
 
     #[test]

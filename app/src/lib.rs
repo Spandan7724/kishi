@@ -56,24 +56,19 @@ fn setup(cx: &mut App) -> config::Config {
     config
 }
 
-/// Apply the shortcut and blur to the running Hyprland session, keep them across config
-/// reloads, and keep the launcher entry in place. Runs off the UI thread.
+/// Apply the shortcut, keep it applied, and keep the launcher entry in place. Runs off the
+/// UI thread.
 fn desktop_integration(config: &config::Config) {
     let shortcut = config.shortcut().to_string();
     std::thread::spawn(move || {
-        if let Err(e) = platform::hyprland::apply(&shortcut, false) {
-            platform::hyprland::note_failure("shortcut", &format!("{e:#}"));
+        if let Err(e) = platform::desktop().apply_shortcut(&shortcut) {
+            debug!("shortcut: {e:#}");
         }
-        if let Err(e) = platform::autostart::write_launcher() {
+        if let Err(e) = platform::session().write_launcher() {
             debug!("launcher entry: {e:#}");
         }
     });
-    platform::hyprland::watch_reloads(|| {
-        let shortcut = config::Config::load().shortcut().to_string();
-        if let Err(e) = platform::hyprland::apply(&shortcut, true) {
-            eprintln!("kishi: {e:#}");
-        }
-    });
+    platform::desktop().keep_applied(Box::new(|| config::Config::load().shortcut().to_string()));
 }
 
 /// The app: serves the socket, keeps the shortcut and blur applied, shows the popup.
@@ -120,7 +115,7 @@ pub fn run_daemon() {
 pub fn run_dev(selection: Option<String>) {
     application().with_quit_mode(gpui::QuitMode::Explicit).run(move |cx: &mut App| {
         setup(cx);
-        let mut capture = platform::hyprland::capture();
+        let mut capture = platform::desktop().capture();
         if let Some(text) = selection {
             capture.selection = Some(text).filter(|t| !t.trim().is_empty());
         }

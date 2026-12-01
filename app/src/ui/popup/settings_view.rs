@@ -11,9 +11,9 @@ use kishi_agent::{Registry, providers::ProviderDef};
 use super::Popup;
 use crate::agent_bridge::AppState;
 use crate::config::Config;
-use crate::platform::{autostart, hyprland};
+use crate::platform::{self, shortcut::Shortcut};
 use crate::ui::input::InputEvent;
-use crate::ui::settings::{Action, EndpointDraft, EndpointStep, ProviderInfo, Row, Settings, Stage, hypr_key, looks_like_key, shortcut_label};
+use crate::ui::settings::{Action, EndpointDraft, EndpointStep, ProviderInfo, Row, Settings, Stage, looks_like_key, shortcut_label};
 use crate::ui::theme::*;
 
 fn provider_infos(reg: &Registry) -> Vec<ProviderInfo> {
@@ -184,7 +184,7 @@ impl Popup {
     fn refresh_autostart(&mut self, cx: &mut Context<Self>) {
         self.background(
             cx,
-            || (autostart::is_enabled(), autostart::session_target_active()),
+            || (platform::session().start_at_login(), platform::session().start_at_login_available()),
             |p, (on, target), _, _| {
                 if let Some(s) = &mut p.settings {
                     s.autostart_on = on;
@@ -323,7 +323,7 @@ impl Popup {
                 self.save_config();
                 self.background(
                     cx,
-                    move || if on { autostart::enable() } else { autostart::disable() }.map_err(|e| format!("{e:#}")),
+                    move || platform::session().set_start_at_login(on).map_err(|e| format!("{e:#}")),
                     |p, r, _, cx| {
                         if let Err(e) = r {
                             p.status(e);
@@ -406,7 +406,7 @@ impl Popup {
                 self.set_stage(Stage::Busy, window, cx);
                 self.background(
                     cx,
-                    || autostart::uninstall().map_err(|e| format!("{e:#}")),
+                    || platform::uninstall().map_err(|e| format!("{e:#}")),
                     |p, r, window, cx| match r {
                         Ok(_) => {
                             p.close(window, cx);
@@ -610,21 +610,19 @@ impl Popup {
             }
             return self.set_stage(Stage::List, window, cx);
         }
-        let Some(key) = hypr_key(&ks.key) else { return };
-        let m = ks.modifiers;
-        let mask = (m.shift as u32) | ((m.control as u32) << 2) | ((m.alt as u32) << 3) | ((m.platform as u32) << 6);
-        if mask == 0 && !key.starts_with('F') {
+        let Some(recorded) = Shortcut::from_keystroke(&ks) else { return };
+        if !recorded.is_usable() {
             self.status("Use at least one of ctrl, alt, super or shift");
             return cx.notify();
         }
-        let shortcut = hyprland::shortcut_text(mask, &key);
+        let shortcut = recorded.text();
         self.recorder = None;
         self.status(format!("Applying {}…", shortcut_label(&shortcut)));
         self.set_stage(Stage::Busy, window, cx);
         let s2 = shortcut.clone();
         self.background(
             cx,
-            move || hyprland::apply(&s2, false).map_err(|e| format!("{e:#}")),
+            move || platform::desktop().apply_shortcut(&s2).map_err(|e| format!("{e:#}")),
             move |p, r, window, cx| {
                 match r {
                     Ok(()) => {

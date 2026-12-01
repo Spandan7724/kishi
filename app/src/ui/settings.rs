@@ -391,31 +391,6 @@ impl Settings {
     }
 }
 
-/// Hyprland's name for a key GPUI reports (`space` → `Space`, `enter` → `Return`).
-pub fn hypr_key(gpui_key: &str) -> Option<String> {
-    let k = match gpui_key {
-        "space" => "Space",
-        "enter" => "Return",
-        "tab" => "Tab",
-        "backspace" => "BackSpace",
-        "delete" => "Delete",
-        "home" => "Home",
-        "end" => "End",
-        "pageup" => "Prior",
-        "pagedown" => "Next",
-        "insert" => "Insert",
-        "left" => "Left",
-        "right" => "Right",
-        "up" => "Up",
-        "down" => "Down",
-        "control" | "shift" | "alt" | "platform" | "function" | "capslock" | "escape" => return None,
-        k if k.chars().count() == 1 => return Some(k.to_uppercase()),
-        k if k.starts_with('f') && k[1..].parse::<u8>().is_ok() => return Some(k.to_uppercase()),
-        _ => return None,
-    };
-    Some(k.to_string())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -532,10 +507,6 @@ mod tests {
 
     #[test]
     fn keys_and_labels() {
-        assert_eq!(hypr_key("space").as_deref(), Some("Space"));
-        assert_eq!(hypr_key("k").as_deref(), Some("K"));
-        assert_eq!(hypr_key("f5").as_deref(), Some("F5"));
-        assert_eq!(hypr_key("shift"), None);
         assert_eq!(shortcut_label("CTRL + Space"), "ctrl space");
     }
 

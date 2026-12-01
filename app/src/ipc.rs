@@ -10,7 +10,7 @@ use anyhow::{Context as _, Result, bail};
 
 use futures::channel::mpsc::UnboundedSender;
 
-use crate::platform::{Capture, hyprland};
+use crate::platform::{self, Capture};
 
 /// True while a popup is on screen. Lets `toggle` close without capturing anything.
 pub static POPUP_OPEN: AtomicBool = AtomicBool::new(false);
@@ -40,8 +40,7 @@ pub fn send_starting(command: &str) -> Result<()> {
         return Ok(());
     }
     let start = Instant::now();
-    let via_service = crate::platform::autostart::is_installed()
-        && std::process::Command::new("systemctl").args(["--user", "start", "kishi.service"]).status().is_ok_and(|s| s.success());
+    let via_service = platform::session().start_app();
     if !via_service {
         use std::os::unix::process::CommandExt;
         std::process::Command::new(std::env::current_exe()?)
@@ -82,7 +81,7 @@ pub fn serve(tx: UnboundedSender<Event>) -> Result<()> {
             }
             let event = match line.trim() {
                 "toggle" if POPUP_OPEN.load(Ordering::SeqCst) => Event::Hide,
-                "toggle" | "show" => Event::Show { capture: Box::new(hyprland::capture()), received },
+                "toggle" | "show" => Event::Show { capture: Box::new(platform::desktop().capture()), received },
                 "hide" => Event::Hide,
                 "quit" => Event::Quit,
                 other => {

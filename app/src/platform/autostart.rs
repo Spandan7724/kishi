@@ -5,7 +5,49 @@ use std::process::Command;
 
 use anyhow::{Context as _, Result, bail};
 
-pub const SERVICE: &str = "kishi.service";
+use super::Session;
+
+const SERVICE: &str = "kishi.service";
+
+/// A systemd user service for start at login, and a freedesktop entry for app launchers.
+pub struct Systemd;
+
+impl Session for Systemd {
+    fn start_at_login_available(&self) -> bool {
+        session_target_active()
+    }
+
+    fn start_at_login(&self) -> bool {
+        is_enabled()
+    }
+
+    fn set_start_at_login(&self, on: bool) -> Result<()> {
+        if on { enable() } else { disable() }
+    }
+
+    fn start_app(&self) -> bool {
+        service_path().exists() && Command::new("systemctl").args(["--user", "start", SERVICE]).status().is_ok_and(|s| s.success())
+    }
+
+    fn write_launcher(&self) -> Result<()> {
+        write(&desktop_path(), &desktop_text(&exe()))
+    }
+
+    fn remove(&self) -> Result<Vec<String>> {
+        let mut done = Vec::new();
+        if service_path().exists() {
+            let _ = systemctl(&["disable", SERVICE]);
+            std::fs::remove_file(service_path())?;
+            let _ = systemctl(&["daemon-reload"]);
+            done.push(format!("removed {}", service_path().display()));
+        }
+        if desktop_path().exists() {
+            std::fs::remove_file(desktop_path())?;
+            done.push(format!("removed {}", desktop_path().display()));
+        }
+        Ok(done)
+    }
+}
 
 fn home() -> PathBuf {
     std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default()
@@ -15,16 +57,16 @@ fn xdg(var: &str, fallback: &str) -> PathBuf {
     std::env::var_os(var).map(PathBuf::from).filter(|p| p.is_absolute()).unwrap_or_else(|| home().join(fallback))
 }
 
-pub fn service_path() -> PathBuf {
+fn service_path() -> PathBuf {
     xdg("XDG_CONFIG_HOME", ".config").join("systemd/user").join(SERVICE)
 }
 
-pub fn desktop_path() -> PathBuf {
+fn desktop_path() -> PathBuf {
     xdg("XDG_DATA_HOME", ".local/share").join("applications/kishi.desktop")
 }
 
 /// The installed binary, or this one when running from a build folder.
-pub fn exe() -> PathBuf {
+fn exe() -> PathBuf {
     let installed = home().join(".local/bin/kishi");
     match std::env::current_exe() {
         Ok(p) if p.exists() => p,
@@ -49,7 +91,7 @@ fn quoted(s: &str) -> String {
     }
 }
 
-pub fn service_text(exe: &Path) -> String {
+fn service_text(exe: &Path) -> String {
     format!(
         "[Unit]\n\
          Description=kishi popup\n\
@@ -67,7 +109,7 @@ pub fn service_text(exe: &Path) -> String {
     )
 }
 
-pub fn desktop_text(exe: &Path) -> String {
+fn desktop_text(exe: &Path) -> String {
     format!(
         "[Desktop Entry]\n\
          Type=Application\n\
@@ -91,16 +133,12 @@ fn systemctl(args: &[&str]) -> Result<String> {
 }
 
 /// Is `graphical-session.target` active (Hyprland started through uwsm or similar)?
-pub fn session_target_active() -> bool {
+fn session_target_active() -> bool {
     systemctl(&["is-active", "graphical-session.target"]).is_ok_and(|s| s == "active")
 }
 
-pub fn is_enabled() -> bool {
+fn is_enabled() -> bool {
     systemctl(&["is-enabled", SERVICE]).is_ok_and(|s| s == "enabled")
-}
-
-pub fn is_installed() -> bool {
-    service_path().exists()
 }
 
 fn write(path: &Path, text: &str) -> Result<()> {
@@ -115,7 +153,7 @@ fn write(path: &Path, text: &str) -> Result<()> {
 
 /// Write the service and enable it for the next login (it isn't started now; the daemon
 /// that called this is already running).
-pub fn enable() -> Result<()> {
+fn enable() -> Result<()> {
     if !session_target_active() {
         bail!("Start at login needs a session with graphical-session.target (e.g. Hyprland through uwsm)");
     }
@@ -125,34 +163,11 @@ pub fn enable() -> Result<()> {
     Ok(())
 }
 
-pub fn disable() -> Result<()> {
+fn disable() -> Result<()> {
     if service_path().exists() {
         systemctl(&["disable", SERVICE])?;
     }
     Ok(())
-}
-
-pub fn write_launcher() -> Result<()> {
-    write(&desktop_path(), &desktop_text(&exe()))
-}
-
-/// Undo everything kishi set up on this computer: the service, the launcher entry and the
-/// runtime shortcut. Config and keys stay.
-pub fn uninstall() -> Result<Vec<String>> {
-    let mut done = Vec::new();
-    if service_path().exists() {
-        let _ = systemctl(&["disable", SERVICE]);
-        std::fs::remove_file(service_path())?;
-        let _ = systemctl(&["daemon-reload"]);
-        done.push(format!("removed {}", service_path().display()));
-    }
-    if desktop_path().exists() {
-        std::fs::remove_file(desktop_path())?;
-        done.push(format!("removed {}", desktop_path().display()));
-    }
-    super::hyprland::remove();
-    done.push("removed the shortcut and blur rule from this Hyprland session".into());
-    Ok(done)
 }
 
 #[cfg(test)]

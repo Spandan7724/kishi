@@ -27,7 +27,7 @@ pub struct Config {
     /// Omitted = the provider's default.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub effort: Option<String>,
-    /// Hyprland key syntax, e.g. `CTRL + Space`.
+    /// The shortcut in text form, e.g. `CTRL + Space` (see `platform::shortcut`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shortcut: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
