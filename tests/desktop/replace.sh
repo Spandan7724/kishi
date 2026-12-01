@@ -5,7 +5,7 @@ source "$(dirname "$0")/lib.sh"
 FAILED=0; pass() { echo "PASS  $*"; }; fail() { echo "FAIL  $*"; FAILED=1; }
 LOG=/tmp/kishi-work/replace.log; : >"$LOG"
 popup_replace() { # SELECTION: open, ask for a fix, wait for the footer, Ctrl+Enter
-  KISHI_SCRIPT=$ROOT/tests/fixtures/replace.json KISHI_DEBUG=1 "$BIN" dev "$1" 2>>"$LOG" & DEV_PID=$!
+  KISHI_SCRIPT=$ROOT/tests/fixtures/replace.json KISHI_DEBUG=1 "$DEV" dev "$1" 2>>"$LOG" & DEV_PID=$!
   for _ in $(seq 40); do layer_up && break; sleep 0.1; done; sleep 0.3
   keys "fix it"; keys -k Return
   for _ in $(seq 40); do grep -q "event session .*: replacement" "$LOG" && break; sleep 0.1; done; sleep 0.3

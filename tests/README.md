@@ -3,7 +3,7 @@
 | Where | Needs | Run |
 |---|---|---|
 | Unit tests in `agent/src`, `app/src` | nothing | `cargo test --workspace` |
-| `app/tests/cli.rs`: the `kishi` binary end to end (scripted answers, a mock HTTP endpoint) | nothing | `cargo test --workspace` |
+| `app/tests/cli.rs`: `kishi` refuses commands; `kishi-dev` end to end (scripted answers, a mock HTTP endpoint) | nothing | `cargo test --workspace` |
 | `desktop/`: the real popup on a Hyprland session | Hyprland, `wtype`, `grim`, `wl-clipboard`, Chrome | one script at a time |
 | `eval/`: answer quality against a live model | a signed-in or keyed model | `tests/eval/run.py [provider/model]` |
 | `perf/`: startup, idle CPU, memory | Hyprland | `tests/perf/measure.sh` |
@@ -14,7 +14,7 @@ credentials.
 
 ## Fixtures
 
-- `fixtures/*.json`: scripted model answers. `kishi ask --script FILE` or
+- `fixtures/*.json`: scripted model answers. `kishi-dev ask --script FILE` or
   `KISHI_SCRIPT=FILE` replays one instead of calling a model.
 - `agent/tests/fixtures/`: provider streams (SSE) per wire format, including a recorded
   live Inception stream, and a test RSA key with its JWKS for the ChatGPT sign-in tests.
@@ -23,7 +23,8 @@ credentials.
 
 Every script opens a throwaway Chrome window first, so a stray keystroke can't reach a
 real app, and restores the clipboard when it ends. They print `PASS`/`FAIL` lines and
-`ALL PASSED`. Build first: `cargo build --release`. `click-tool` (a pointer helper) is
+`ALL PASSED`. Build first: `cargo build --release` (it builds `kishi` and `kishi-dev`, which the
+scripts use to open popups and stop the app). `click-tool` (a pointer helper) is
 built on first use.
 
 | Script | Checks | Side effects |

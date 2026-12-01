@@ -6,6 +6,7 @@
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 BIN="$HERE/../../target/release/kishi"
+DEV="$HERE/../../target/release/kishi-dev"
 PROFILE=$(mktemp -d /tmp/kishi-focus-profile.XXXX)
 
 title_of() { hyprctl clients -j | python3 -c "import json,sys;[print(c['title']) for c in json.load(sys.stdin) if c['address']=='$1']"; }
@@ -22,7 +23,7 @@ FAILED=0
 CLIP_SAVED=$(mktemp); wl-paste --no-newline >"$CLIP_SAVED" 2>/dev/null; CLIP_OK=$?
 cleanup() {
   kill "${CHROME_PID:-0}" 2>/dev/null; sleep 0.3
-  [ "${STARTED_DAEMON:-0}" = 1 ] && "$BIN" quit 2>/dev/null
+  [ "${STARTED_DAEMON:-0}" = 1 ] && "$DEV" quit 2>/dev/null
   [ "$CLIP_OK" = 0 ] && wl-copy <"$CLIP_SAVED" >/dev/null 2>&1
   rm -rf "$PROFILE" "$CLIP_SAVED"
 }
@@ -45,12 +46,12 @@ echo "test window $ADDR  title: $(title_of "$ADDR")"
 case "$(title_of "$ADDR")" in "T|hello world|world|F|H") pass "before: selection 'world', textarea focused";; *) fail "before: unexpected state";; esac
 
 # 2. Daemon
-if ! "$BIN" hide 2>/dev/null; then
+if ! "$DEV" hide 2>/dev/null; then
   KISHI_DEBUG=1 "$BIN" daemon 2>&1 | sed 's/^/  [app] /' & STARTED_DAEMON=1; sleep 1.5
 fi
 
 # 3. Open the popup over the test window
-T0=$(date +%s%N); "$BIN" toggle; T1=$(date +%s%N)
+T0=$(date +%s%N); "$BIN"; T1=$(date +%s%N)
 sleep 0.5
 echo "  toggle command returned in $(( (T1-T0)/1000000 )) ms"
 [ "$(layer_up)" = yes ] && pass "popup surface is up (overlay layer)" || fail "popup surface not found"

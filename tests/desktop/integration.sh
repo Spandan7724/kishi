@@ -6,7 +6,7 @@ FAILED=0; pass() { echo "PASS  $*"; }; fail() { echo "FAIL  $*"; FAILED=1; }
 sums() { (cd ~/.config/hypr && sha256sum $(find . -maxdepth 2 -type f \( -name '*.lua' -o -name '*.conf' \) | sort)); }
 kishi_binds() { hyprctl binds -j | python3 -c 'import json,sys;[print(b["modmask"], b["key"], b["description"]) for b in json.load(sys.stdin) if b.get("description")=="kishi"]'; }
 BEFORE=$(sums)
-"$BIN" quit 2>/dev/null; systemctl --user stop kishi 2>/dev/null; sleep 0.5
+"$DEV" quit 2>/dev/null; systemctl --user stop kishi 2>/dev/null; sleep 0.5
 
 KISHI_DEBUG=1 "$BIN" daemon 2>/tmp/kishi-work/integration-daemon.log & DPID=$!
 for _ in $(seq 50); do [ -n "$(kishi_binds)" ] && break; sleep 0.1; done
@@ -31,16 +31,16 @@ layer_up && pass "the bound action works after the reload" || fail "bound action
 sleep 0.3; shot integration-blur-after-reload
 keys -k Escape; sleep 0.4
 
-"$BIN" quit; wait $DPID 2>/dev/null
-"$BIN" autostart on && [ "$(systemctl --user is-enabled kishi)" = enabled ] && pass "kishi autostart on → is-enabled: enabled" || fail "enable"
+"$DEV" quit; wait $DPID 2>/dev/null
+"$DEV" autostart on && [ "$(systemctl --user is-enabled kishi)" = enabled ] && pass "kishi autostart on → is-enabled: enabled" || fail "enable"
 cat ~/.config/systemd/user/kishi.service | sed 's/^/    /'
-"$BIN" autostart off && [ "$(systemctl --user is-enabled kishi)" = disabled ] && pass "kishi autostart off → is-enabled: disabled" || fail "disable"
-"$BIN" autostart on >/dev/null
+"$DEV" autostart off && [ "$(systemctl --user is-enabled kishi)" = disabled ] && pass "kishi autostart off → is-enabled: disabled" || fail "disable"
+"$DEV" autostart on >/dev/null
 systemctl --user start kishi; sleep 1.5
 [ "$(systemctl --user is-active kishi)" = active ] && pass "systemctl --user start kishi runs the daemon" || fail "service not active"
 [ "$(kishi_binds)" = "4 Space kishi" ] && pass "the service's daemon applied the bind" || fail "service: no bind"
 
-"$BIN" uninstall | sed 's/^/    /'; sleep 0.5
+"$DEV" uninstall | sed 's/^/    /'; sleep 0.5
 [ -z "$(kishi_binds)" ] && pass "uninstall: no bind" || fail "uninstall left a bind"
 [ ! -e ~/.config/systemd/user/kishi.service ] && pass "uninstall: no service file" || fail "service file left"
 [ ! -e ~/.local/share/applications/kishi.desktop ] && pass "uninstall: no launcher entry" || fail "launcher entry left"

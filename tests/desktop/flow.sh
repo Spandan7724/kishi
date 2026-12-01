@@ -5,7 +5,7 @@ source "$(dirname "$0")/lib.sh"
 FAILED=0; pass() { echo "PASS  $*"; }; fail() { echo "FAIL  $*"; FAILED=1; }
 test_window
 echo "test window $ADDR  title: $(title_of "$ADDR")"
-KISHI_SCRIPT=$ROOT/tests/fixtures/flow.json KISHI_DEBUG=1 "$BIN" dev "world" 2>/tmp/kishi-work/flow.log &
+KISHI_SCRIPT=$ROOT/tests/fixtures/flow.json KISHI_DEBUG=1 "$DEV" dev "world" 2>/tmp/kishi-work/flow.log &
 DEV_PID=$!
 for _ in $(seq 40); do layer_up && break; sleep 0.1; done
 layer_up && pass "popup opened" || { fail "popup never opened"; exit 1; }

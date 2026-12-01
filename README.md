@@ -50,7 +50,7 @@ edited. What kishi does to your session:
 - **Launcher entry:** `~/.local/share/applications/kishi.desktop`.
 
 To remove all of it, open settings (`Ctrl+,` in the popup) and choose **Remove from this
-computer**, or run `kishi uninstall`. Your settings and keys stay; delete
+computer**. Your settings and keys stay; delete
 `~/.config/kishi` and `~/.local/share/kishi` too if you want them gone.
 
 **About Ctrl+Space:** while kishi runs, Hyprland takes Ctrl+Space from every app (Zed
@@ -121,10 +121,8 @@ called with `store: false`, so nothing is kept there either.
 - **No blur:** the blur rule needs Hyprland 0.57+; kishi applies it at every start.
 - **Start at login says unavailable:** your session doesn't activate
   `graphical-session.target`; use the manual fallback below.
-- **See what kishi is doing:** run `KISHI_DEBUG=1 kishi daemon` in a terminal after
-  `kishi quit`.
-- **Check a provider from a terminal:** `kishi models [PROVIDER]` and
-  `kishi ask --model provider/model --selection "let task = args[2];" ""`.
+- **Logs for a bug report:** `systemctl --user stop kishi`, then run
+  `KISHI_DEBUG=1 ~/.local/bin/kishi daemon` in a terminal and reproduce the problem.
 
 ## Manual fallback (only without uwsm/`graphical-session.target`)
 
@@ -134,22 +132,8 @@ Add this to your Hyprland Lua config if you prefer to manage it yourself:
 hl.on("hyprland.start", function()
     hl.exec_cmd("~/.local/bin/kishi daemon")
 end)
-hl.bind("CTRL + Space", hl.dsp.exec_cmd("~/.local/bin/kishi toggle"), { description = "kishi" })
+hl.bind("CTRL + Space", hl.dsp.exec_cmd("~/.local/bin/kishi"), { description = "kishi" })
 hl.layer_rule({ match = { namespace = "^kishi$" }, blur = true, ignore_alpha = 0.5, no_anim = true })
-```
-
-## Commands
-
-Normal use needs none of these; they're for scripting and troubleshooting.
-
-```
-kishi daemon | toggle | show | hide | quit
-kishi dev [TEXT]
-kishi ask [--selection T] [--root DIR | --recent DIR] [--model P/M] [--effort E] [--script FILE] QUESTION
-kishi models [PROVIDER]
-kishi login chatgpt | logout chatgpt
-kishi autostart [on|off]
-kishi uninstall
 ```
 
 ## Building from source
@@ -158,6 +142,9 @@ kishi uninstall
 cargo build --release      # target/release/kishi
 tests/check.sh             # formatting, lints and every test that needs no desktop
 ```
+
+`cargo build` also builds `kishi-dev`, which the tests use (scripted asks, model lists,
+opening a popup directly). It isn't installed; kishi itself is used only through its popup.
 
 The workspace has two crates: `app` (the `kishi` binary: popup, settings, platform) and
 `agent` (`kishi-agent`: providers, tools, the session loop; no UI dependency).

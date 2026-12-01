@@ -13,10 +13,10 @@ show_in() { # ADDR SELECTION
   focus "$1"; sleep 0.5
   [ "$(active)" = "$1" ] || { echo "  couldn't focus $1"; return; }
   wl-copy --primary "$2" >/dev/null 2>&1; sleep 0.2
-  "$BIN" show; sleep 0.8; "$BIN" hide; sleep 0.3
+  "$DEV" show; sleep 0.8; "$DEV" hide; sleep 0.3
   grep "project:" "$LOG" | tail -1 | sed 's/^/  /'
 }
-"$BIN" quit 2>/dev/null; systemctl --user stop kishi 2>/dev/null; sleep 0.3
+"$DEV" quit 2>/dev/null; systemctl --user stop kishi 2>/dev/null; sleep 0.3
 KISHI_DEBUG=1 "$BIN" daemon 2>>"$LOG" & DPID=$!; sleep 1.2
 
 echo "== Zed window on the project"
@@ -43,8 +43,8 @@ test_window
 show_in "$ADDR" "Ownership is the set of rules Rust uses to manage memory."
 
 echo "== a fresh daemon in a non-code app"
-"$BIN" quit; wait $DPID; KISHI_DEBUG=1 "$BIN" daemon 2>>"$LOG" & DPID=$!; sleep 1.2
+"$DEV" quit; wait $DPID; KISHI_DEBUG=1 "$BIN" daemon 2>>"$LOG" & DPID=$!; sleep 1.2
 show_in "$ADDR" "Ownership is the set of rules Rust uses to manage memory."
-"$BIN" quit; wait $DPID
+"$DEV" quit; wait $DPID
 [ -n "$Z" ] && close_win "$Z"; sleep 0.5
 wl-copy --primary <"$PRIMARY_SAVED" >/dev/null 2>&1; rm -f "$PRIMARY_SAVED"

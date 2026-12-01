@@ -5,7 +5,7 @@
 source "$(dirname "$0")/lib.sh"
 test_window
 LOG=/tmp/kishi-work/settings.log; : >"$LOG"
-start() { KISHI_POINTER=500,120 KISHI_DEBUG=1 "$BIN" dev "let task = args[2];" 2>>"$LOG" & DEV_PID=$!; for _ in $(seq 40); do layer_up && break; sleep 0.1; done; sleep 0.4; }
+start() { KISHI_POINTER=500,120 KISHI_DEBUG=1 "$DEV" dev "let task = args[2];" 2>>"$LOG" & DEV_PID=$!; for _ in $(seq 40); do layer_up && break; sleep 0.1; done; sleep 0.4; }
 down() { for _ in $(seq "$1"); do keys -k Down; done; }
 up() { for _ in $(seq "$1"); do keys -k Up; done; }
 start

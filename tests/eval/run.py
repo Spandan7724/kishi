@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""kishi's teaching evaluation: runs every case with `kishi ask` (live, a credentialed
+"""kishi's teaching evaluation: runs every case with `kishi-dev ask` (live, a credentialed
 model) and checks the rules from the teaching prompt. Writes results.md."""
 import json, re, subprocess, sys, time, pathlib
 
 HERE = pathlib.Path(__file__).resolve().parent
-BIN = HERE.parent.parent / "target/release/kishi"
+BIN = HERE.parent.parent / "target/release/kishi-dev"
 MODEL = sys.argv[1] if len(sys.argv) > 1 else "chatgpt/gpt-6.2-sol"
 ONLY = sys.argv[2:]  # optional case ids
 

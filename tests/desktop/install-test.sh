@@ -10,14 +10,14 @@ BEFORE=$(sums)
 INSTALLED=~/.local/bin/kishi
 
 echo "== clean state"
-"$ROOT/target/release/kishi" uninstall >/dev/null 2>&1; systemctl --user stop kishi 2>/dev/null
+"$DEV" uninstall >/dev/null 2>&1; systemctl --user stop kishi 2>/dev/null
 rm -f "$INSTALLED"; mv ~/.config/kishi/config.toml /tmp/kishi-work/config.pre-install 2>/dev/null
 echo "  service: $(test -e ~/.config/systemd/user/kishi.service && echo yes || echo no), launcher: $(test -e ~/.local/share/applications/kishi.desktop && echo yes || echo no), binary: $(test -e $INSTALLED && echo yes || echo no), config: $(test -e ~/.config/kishi/config.toml && echo yes || echo no), bind: [$(kishi_binds)]"
 
 echo "== ./install.sh"
 (cd "$ROOT" && ./install.sh) 2>&1 | grep -vE "^\s+(Compiling|Finished)" | sed 's/^/  /'
 [ -x "$INSTALLED" ] && pass "installed $INSTALLED" || fail "binary missing"
-grep -q "^Exec=$INSTALLED toggle$" ~/.local/share/applications/kishi.desktop && pass "launcher entry: Exec=$INSTALLED toggle" || fail "launcher entry"
+grep -q "^Exec=$INSTALLED$" ~/.local/share/applications/kishi.desktop && pass "launcher entry: Exec=$INSTALLED" || fail "launcher entry"
 
 echo "== no terminal from here: the launcher entry"
 test_window
@@ -57,7 +57,7 @@ grep -q opencode-test ~/.config/kishi/config.toml && fail "cleanup: custom endpo
 keys -k Escape; sleep 0.3; keys -k Escape; sleep 0.4
 
 echo "== after a reboot-like restart: the service starts kishi"
-"$INSTALLED" quit; sleep 0.5; systemctl --user start kishi; sleep 1.5
+"$DEV" quit; sleep 0.5; systemctl --user start kishi; sleep 1.5
 [ "$(systemctl --user is-active kishi)" = active ] && pass "systemctl --user start kishi → active ($(systemctl --user show -p ExecStart kishi | grep -o 'path=[^ ;]*'))" || fail "service not active"
 
 AFTER=$(sums)

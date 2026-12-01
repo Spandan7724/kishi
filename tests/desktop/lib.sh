@@ -4,6 +4,8 @@
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 ROOT=$(cd "$HERE/../.." && pwd)
 BIN=${KISHI_BIN:-$ROOT/target/release/kishi}
+# Test hooks (dev, show, hide, quit, …); the shipped binary has no command line.
+DEV=$ROOT/target/release/kishi-dev
 SHOTS=${SHOTS:-/tmp/kishi-work/shots}
 mkdir -p "$SHOTS"
 CLICK=$ROOT/target/release/click-tool

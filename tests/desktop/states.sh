@@ -4,7 +4,7 @@
 source "$(dirname "$0")/lib.sh"
 test_window
 run_state() { # NAME SCRIPT POINTER SELECTION
-  KISHI_SCRIPT=$ROOT/tests/fixtures/$2 KISHI_POINTER=$3 KISHI_DEBUG=1 "$BIN" dev "$4" 2>>/tmp/kishi-work/states.log &
+  KISHI_SCRIPT=$ROOT/tests/fixtures/$2 KISHI_POINTER=$3 KISHI_DEBUG=1 "$DEV" dev "$4" 2>>/tmp/kishi-work/states.log &
   DEV_PID=$!
   for _ in $(seq 40); do layer_up && break; sleep 0.1; done
   sleep 0.3

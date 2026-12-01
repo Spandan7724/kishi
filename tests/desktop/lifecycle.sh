@@ -4,7 +4,7 @@ source "$(dirname "$0")/lib.sh"
 FAILED=0; pass() { echo "PASS  $*"; }; fail() { echo "FAIL  $*"; FAILED=1; }
 test_window
 LOG=/tmp/kishi-work/lifecycle.log; : >"$LOG"
-start() { KISHI_SCRIPT=$ROOT/tests/fixtures/$1 KISHI_POINTER=500,200 KISHI_DEBUG=1 "$BIN" dev "$2" 2>>"$LOG" & DEV_PID=$!; for _ in $(seq 40); do layer_up && break; sleep 0.1; done; sleep 0.3; }
+start() { KISHI_SCRIPT=$ROOT/tests/fixtures/$1 KISHI_POINTER=500,200 KISHI_DEBUG=1 "$DEV" dev "$2" 2>>"$LOG" & DEV_PID=$!; for _ in $(seq 40); do layer_up && break; sleep 0.1; done; sleep 0.3; }
 
 # 1. Empty selection: no quote, "Ask anything", Enter with empty input does nothing.
 start explain.json ""
