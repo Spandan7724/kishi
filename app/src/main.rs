@@ -49,6 +49,18 @@ fn setup(cx: &mut App) -> config::Config {
     load_fonts(cx);
     ui::input::bind_keys(cx);
     popup::bind_keys(cx);
+    if kishi_agent::debug_enabled() {
+        // Shortcuts only (never typed text): which key arrived and the action it matched.
+        cx.observe_keystrokes(|e, _, _| {
+            let m = &e.keystroke.modifiers;
+            if m.control || m.alt || m.platform {
+                let action = e.action.as_ref().map(|a| a.name()).unwrap_or("none");
+                let contexts: Vec<String> = e.context_stack.iter().map(|c| format!("{c:?}")).collect();
+                debug!("keystroke {:?} → {action} in {contexts:?}", e.keystroke);
+            }
+        })
+        .detach();
+    }
     let config = config::Config::load();
     agent_bridge::start(cx, &config);
     config

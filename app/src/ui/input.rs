@@ -200,7 +200,12 @@ impl TextInput {
     }
 
     fn paste(&mut self, _: &Paste, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
+        let item = cx.read_from_clipboard();
+        crate::debug!("paste: clipboard {}", match &item {
+            None => "has nothing kishi can read".to_string(),
+            Some(i) => i.text().map_or("has no text".to_string(), |t| format!("has {} chars", t.chars().count())),
+        });
+        if let Some(text) = item.and_then(|item| item.text()) {
             self.insert_pasted(&text, window, cx);
         }
     }
