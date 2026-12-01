@@ -127,14 +127,14 @@ fn refusal_truncation_failure_and_errors() {
 
 #[test]
 fn recorded_live_inception_stream() {
-    // A stream recorded from the live Inception API; skipped when absent.
-    let path = format!("{}/tests/fixtures/chat/inception_live_tool.sse", env!("CARGO_MANIFEST_DIR"));
-    if !std::path::Path::new(&path).exists() {
-        return;
-    }
+    // Recorded from mercury-3: two parallel calls, continuation chunks carry `null` id and name.
     let out = parse(Format::OpenAiChat, "chat/inception_live_tool.sse").1.unwrap();
     assert_eq!(out.stop, Stop::ToolUse);
-    assert!(out.turn.tool_calls.iter().all(|c| c.args().is_ok()));
+    let calls = &out.turn.tool_calls;
+    assert_eq!(calls.len(), 2);
+    assert_eq!((calls[0].id.as_str(), calls[0].name.as_str()), ("call_bc2453d55859cfae", "read_file"));
+    assert_eq!(calls[0].args().unwrap()["path"], "src/main.rs");
+    assert_eq!(calls[1].args().unwrap()["path"], "src/lib.rs");
 }
 
 // ---------------------------------------------------------------- request bodies
