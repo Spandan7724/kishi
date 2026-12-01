@@ -117,8 +117,11 @@ impl Sandbox {
         Ok(canon)
     }
 
+    /// The path relative to the project, with `/` between parts on every system, so the
+    /// model sees and sends back the same form everywhere (Windows accepts `/` too).
     fn rel(&self, p: &Path) -> String {
-        p.strip_prefix(&self.root).unwrap_or(p).to_string_lossy().into_owned()
+        let rel = p.strip_prefix(&self.root).unwrap_or(p);
+        rel.components().map(|c| c.as_os_str().to_string_lossy()).collect::<Vec<_>>().join("/")
     }
 
     fn walk(&self, glob: Option<&str>) -> Result<impl Iterator<Item = PathBuf> + '_, String> {
@@ -133,12 +136,12 @@ impl Sandbox {
             None => None,
         };
         let walk = ignore::WalkBuilder::new(&self.root).follow_links(false).require_git(false).sort_by_file_name(|a, b| a.cmp(b)).build();
-        Ok(walk.filter_map(Result::ok).filter(|e| e.file_type().is_some_and(|t| t.is_file())).take(WALK_MAX_FILES).map(|e| e.into_path()).filter(
-            move |p| {
-                let rel = p.strip_prefix(&self.root).unwrap_or(p);
-                matcher.as_ref().is_none_or(|m| m.is_match(rel) || rel.file_name().is_some_and(|n| m.is_match(n)))
-            },
-        ))
+        Ok(walk
+            .filter_map(Result::ok)
+            .filter(|e| e.file_type().is_some_and(|t| t.is_file()))
+            .take(WALK_MAX_FILES)
+            .map(|e| e.into_path())
+            .filter(move |p| matcher.as_ref().is_none_or(|m| m.is_match(self.rel(p)) || p.file_name().is_some_and(|n| m.is_match(n)))))
     }
 
     pub fn read_file(&self, path: &str, offset: Option<usize>, limit: Option<usize>) -> Result<String, String> {
