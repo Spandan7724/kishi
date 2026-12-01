@@ -341,6 +341,14 @@ impl Settings {
         }
     }
 
+    /// A removed provider takes the chosen model (and its level) with it.
+    pub fn forget_model_of(&mut self, provider: &str) {
+        if self.config.model.as_deref().and_then(|m| m.split_once('/')).is_some_and(|(p, _)| p == provider) {
+            self.config.model = None;
+            self.config.effort = None;
+        }
+    }
+
     pub fn menu_for(&self, provider: &str) -> Option<Stage> {
         let p = self.provider(provider)?;
         let actions = if p.custom {
@@ -469,6 +477,17 @@ mod tests {
         s.config.effort = Some("none".into());
         s.choose("chatgpt", "gpt-6.1-sol");
         assert_eq!(s.config.effort, None, "none is a ChatGPT level but not this model's");
+    }
+
+    #[test]
+    fn removing_a_provider_forgets_its_model() {
+        let mut s = settings();
+        s.choose("inception", "mercury-3");
+        s.forget_model_of("chatgpt");
+        assert_eq!(s.config.model.as_deref(), Some("inception/mercury-3"));
+        s.config.effort = Some("high".into());
+        s.forget_model_of("inception");
+        assert_eq!((s.config.model, s.config.effort), (None, None));
     }
 
     #[test]

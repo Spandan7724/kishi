@@ -403,6 +403,7 @@ impl Popup {
                     s.config.providers = reg.custom_providers();
                     s.lists.retain(|l| l.provider != id);
                     s.providers = provider_infos(&reg);
+                    s.forget_model_of(&id);
                 }
                 self.save_config();
                 self.set_stage(Stage::List, window, cx);
