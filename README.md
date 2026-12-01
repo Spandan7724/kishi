@@ -65,6 +65,7 @@ it. Hyprland doesn't tell left and right Ctrl apart.
 | `Esc`, or click outside | close                                                                      |
 | `Ctrl+,`                | settings                                                                   |
 | `Ctrl+D`                | detach the project (when one is shown at the right of the input)           |
+| `Backspace`             | with nothing typed, drop the quoted selection (before you ask)             |
 
 **Replace** behaves exactly like a manual paste: the fix goes to the clipboard, focus
 returns to your window, and kishi sends Ctrl+V. Editable fields get it, read-only places
