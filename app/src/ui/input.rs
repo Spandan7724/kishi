@@ -201,8 +201,20 @@ impl TextInput {
 
     fn paste(&mut self, _: &Paste, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
-            self.replace_text_in_range(None, text.trim_end_matches('\n').replace('\n', " ").as_str(), window, cx);
+            self.insert_pasted(&text, window, cx);
         }
+    }
+
+    /// Middle click pastes the primary selection, as elsewhere on Linux.
+    fn paste_primary(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(text) = cx.read_from_primary().and_then(|item| item.text()) {
+            self.move_to(self.index_for_mouse_position(event.position), window, cx);
+            self.insert_pasted(&text, window, cx);
+        }
+    }
+
+    fn insert_pasted(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.replace_text_in_range(None, text.trim_end_matches('\n').replace('\n', " ").as_str(), window, cx);
     }
 
     fn copy(&mut self, _: &Copy, _: &mut Window, cx: &mut Context<Self>) {
@@ -563,6 +575,7 @@ impl Render for TextInput {
             .on_action(cx.listener(Self::cut))
             .on_action(cx.listener(Self::copy))
             .on_mouse_down(MouseButton::Left, cx.listener(Self::on_mouse_down))
+            .on_mouse_down(MouseButton::Middle, cx.listener(Self::paste_primary))
             .on_mouse_up(MouseButton::Left, cx.listener(Self::on_mouse_up))
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::on_mouse_up))
             .on_mouse_move(cx.listener(Self::on_mouse_move))
