@@ -69,11 +69,23 @@ impl Action {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Row {
     /// A provider's name above its models; selectable when it has actions.
-    Group { provider: String, name: String, right: String, actionable: bool },
-    Model { provider: String, id: String, label: String },
+    Group {
+        provider: String,
+        name: String,
+        right: String,
+        actionable: bool,
+    },
+    Model {
+        provider: String,
+        id: String,
+        label: String,
+    },
     /// A muted line (a provider that couldn't be listed, or "Loading…").
     Note(String),
-    AddKey { provider: String, name: String },
+    AddKey {
+        provider: String,
+        name: String,
+    },
     SignIn,
     AddEndpoint,
     Shortcut,
@@ -114,9 +126,18 @@ pub struct EndpointDraft {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Stage {
     List,
-    Menu { title: String, actions: Vec<Action> },
-    KeyEntry { provider: String, name: String },
-    Endpoint { step: EndpointStep, draft: EndpointDraft },
+    Menu {
+        title: String,
+        actions: Vec<Action>,
+    },
+    KeyEntry {
+        provider: String,
+        name: String,
+    },
+    Endpoint {
+        step: EndpointStep,
+        draft: EndpointDraft,
+    },
     Shortcut,
     /// Waiting for something running in the background; the status line says what.
     Busy,
@@ -269,7 +290,13 @@ impl Settings {
         self.selected = rows
             .iter()
             .position(|r| matches!(r, Row::Model { provider, id, .. } if format!("{provider}/{id}") == current))
-            .or_else(|| if self.filter.trim().is_empty() { None } else { rows.iter().position(|r| matches!(r, Row::Model { .. } | Row::AddKey { .. } | Row::SignIn)) })
+            .or_else(|| {
+                if self.filter.trim().is_empty() {
+                    None
+                } else {
+                    rows.iter().position(|r| matches!(r, Row::Model { .. } | Row::AddKey { .. } | Row::SignIn))
+                }
+            })
             .or_else(|| rows.iter().position(Row::selectable))
             .unwrap_or(0);
     }
@@ -439,7 +466,10 @@ mod tests {
         assert!(matches!(&rows[1], Row::Model { id, .. } if id == "gpt-6.1-sol"));
         assert!(matches!(&rows[2], Row::Group { name, .. } if name == "Inception"));
         assert!(rows.contains(&Row::AddKey { provider: "anthropic".into(), name: "Anthropic".into() }));
-        assert!(!rows.iter().any(|r| matches!(r, Row::Group { provider, .. } if provider == "ollama")), "a local server that isn't running is hidden");
+        assert!(
+            !rows.iter().any(|r| matches!(r, Row::Group { provider, .. } if provider == "ollama")),
+            "a local server that isn't running is hidden"
+        );
         assert_eq!(&rows[rows.len() - 4..], &[Row::AddEndpoint, Row::Shortcut, Row::StartAtLogin, Row::RemoveAll]);
     }
 

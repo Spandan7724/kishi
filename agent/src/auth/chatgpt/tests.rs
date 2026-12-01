@@ -55,13 +55,21 @@ fn mock() -> Mock {
                         assert_eq!(form["code_verifier"].len(), 86);
                         let id = sign(&json!({"iss": ISSUER, "aud": ISSUED, "sub": "user-1", "email": "a@b.c",
                             "exp": now() + 3600, "nonce": *n2.lock().unwrap()}));
-                        Reply::json(200, &json!({"access_token": "at-0", "refresh_token": "rt-0", "id_token": id,
-                            "token_type": "Bearer", "expires_in": 3600, "scope": SCOPE}).to_string())
+                        Reply::json(
+                            200,
+                            &json!({"access_token": "at-0", "refresh_token": "rt-0", "id_token": id,
+                            "token_type": "Bearer", "expires_in": 3600, "scope": SCOPE})
+                            .to_string(),
+                        )
                     }
                     "refresh_token" => {
                         assert_eq!(form["refresh_token"], format!("rt-{}", n - 1), "the rotated refresh token is used");
-                        Reply::json(200, &json!({"access_token": format!("at-{n}"), "refresh_token": format!("rt-{n}"),
-                            "token_type": "Bearer", "expires_in": 3600, "scope": SCOPE}).to_string())
+                        Reply::json(
+                            200,
+                            &json!({"access_token": format!("at-{n}"), "refresh_token": format!("rt-{n}"),
+                            "token_type": "Bearer", "expires_in": 3600, "scope": SCOPE})
+                            .to_string(),
+                        )
                     }
                     g => panic!("unexpected grant {g}"),
                 }
@@ -198,7 +206,12 @@ fn id_token_checks() {
     // tampered payload → signature fails
     let t = sign(&good);
     let parts: Vec<&str> = t.split('.').collect();
-    let forged = format!("{}.{}.{}", parts[0], B64.encode(json!({"iss": ISSUER, "aud": ISSUED, "sub": "admin", "exp": now() + 100, "nonce": "n1"}).to_string()), parts[2]);
+    let forged = format!(
+        "{}.{}.{}",
+        parts[0],
+        B64.encode(json!({"iss": ISSUER, "aud": ISSUED, "sub": "admin", "exp": now() + 100, "nonce": "n1"}).to_string()),
+        parts[2]
+    );
     assert!(gpt.validate_id_token(&forged, ISSUED, Some("n1")).unwrap_err().0.contains("signature"));
 }
 

@@ -104,11 +104,7 @@ impl Parser {
 
 /// Read events from a byte stream, calling `on_event` for each. Stops early (returning
 /// `Ok(false)`) when `cancel` is set or `on_event` returns `false`; `Ok(true)` at EOF.
-pub fn read_events<R: Read>(
-    mut reader: R,
-    cancel: &AtomicBool,
-    mut on_event: impl FnMut(Event) -> crate::Result<bool>,
-) -> crate::Result<bool> {
+pub fn read_events<R: Read>(mut reader: R, cancel: &AtomicBool, mut on_event: impl FnMut(Event) -> crate::Result<bool>) -> crate::Result<bool> {
     let mut parser = Parser::new();
     let mut buf = [0u8; 8192];
     let mut events = Vec::new();

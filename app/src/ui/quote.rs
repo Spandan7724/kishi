@@ -16,9 +16,28 @@ pub struct Quote {
 pub fn is_prose_app(class: &str) -> bool {
     let c = class.to_lowercase();
     [
-        "chrome", "chromium", "firefox", "zen", "brave", "vivaldi", "librewolf", "epiphany", "qutebrowser",
-        "evince", "okular", "zathura", "sioyek", "papers", "obsidian", "logseq", "thunderbird", "libreoffice",
-        "discord", "slack", "telegram", "signal",
+        "chrome",
+        "chromium",
+        "firefox",
+        "zen",
+        "brave",
+        "vivaldi",
+        "librewolf",
+        "epiphany",
+        "qutebrowser",
+        "evince",
+        "okular",
+        "zathura",
+        "sioyek",
+        "papers",
+        "obsidian",
+        "logseq",
+        "thunderbird",
+        "libreoffice",
+        "discord",
+        "slack",
+        "telegram",
+        "signal",
     ]
     .iter()
     .any(|k| c.contains(k))
@@ -32,16 +51,9 @@ impl Quote {
             let joined = raw.iter().map(|l| l.trim()).filter(|l| !l.is_empty()).collect::<Vec<_>>().join(" ");
             return Self { text: joined, prose };
         }
-        let indent = raw
-            .iter()
-            .filter(|l| !l.trim().is_empty())
-            .map(|l| l.chars().take_while(|c| *c == ' ' || *c == '\t').count())
-            .min()
-            .unwrap_or(0);
-        let mut lines: Vec<String> = raw
-            .iter()
-            .map(|l| l.chars().skip(indent).collect::<String>().trim_end().replace('\t', "    "))
-            .collect();
+        let indent =
+            raw.iter().filter(|l| !l.trim().is_empty()).map(|l| l.chars().take_while(|c| *c == ' ' || *c == '\t').count()).min().unwrap_or(0);
+        let mut lines: Vec<String> = raw.iter().map(|l| l.chars().skip(indent).collect::<String>().trim_end().replace('\t', "    ")).collect();
         if lines.len() > QUOTE_MAX_LINES {
             lines.truncate(QUOTE_MAX_LINES);
             if let Some(last) = lines.last_mut() {

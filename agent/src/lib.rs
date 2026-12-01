@@ -69,8 +69,7 @@ pub struct ModelRef {
 impl ModelRef {
     pub fn parse(s: &str) -> Option<Self> {
         let (provider, model) = s.split_once('/')?;
-        (!provider.is_empty() && !model.is_empty())
-            .then(|| Self { provider: provider.into(), model: model.into() })
+        (!provider.is_empty() && !model.is_empty()).then(|| Self { provider: provider.into(), model: model.into() })
     }
 }
 
@@ -155,10 +154,7 @@ pub enum AgentEvent {
 impl AgentEvent {
     pub fn session(&self) -> SessionId {
         match self {
-            Self::Delta { session, .. }
-            | Self::Replacement { session, .. }
-            | Self::Done { session, .. }
-            | Self::Error { session, .. } => *session,
+            Self::Delta { session, .. } | Self::Replacement { session, .. } | Self::Done { session, .. } | Self::Error { session, .. } => *session,
         }
     }
 }
@@ -240,11 +236,7 @@ pub mod paths {
         if let Some(h) = std::env::var_os("KISHI_HOME") {
             return PathBuf::from(h).join(sub);
         }
-        std::env::var_os(var)
-            .map(PathBuf::from)
-            .filter(|p| p.is_absolute())
-            .unwrap_or_else(|| home().join(fallback))
-            .join("kishi")
+        std::env::var_os(var).map(PathBuf::from).filter(|p| p.is_absolute()).unwrap_or_else(|| home().join(fallback)).join("kishi")
     }
     pub fn config_dir() -> PathBuf {
         xdg("XDG_CONFIG_HOME", ".config", "config")

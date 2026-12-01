@@ -53,7 +53,10 @@ pub trait StreamParser {
 pub enum Auth {
     /// An API key (keyring → `api_key_cmd` → env var). `optional` providers (local
     /// servers, custom endpoints) work without one and then send no auth header.
-    ApiKey { env: Option<String>, optional: bool },
+    ApiKey {
+        env: Option<String>,
+        optional: bool,
+    },
     ChatGpt,
 }
 
@@ -91,14 +94,7 @@ pub struct Quirks {
 
 impl Default for Quirks {
     fn default() -> Self {
-        Self {
-            strict: true,
-            include_usage: true,
-            nested_reasoning: false,
-            session_header: false,
-            chatgpt: false,
-            model_filter: ModelFilter::All,
-        }
+        Self { strict: true, include_usage: true, nested_reasoning: false, session_header: false, chatgpt: false, model_filter: ModelFilter::All }
     }
 }
 
@@ -286,14 +282,7 @@ pub fn run_stream(
 /// `supported_reasoning_levels`, keeping only levels the Responses API takes (not Codex's `ultra`).
 fn chatgpt_efforts(m: &serde_json::Value) -> Option<Vec<String>> {
     let levels = m["supported_reasoning_levels"].as_array()?;
-    Some(
-        levels
-            .iter()
-            .filter_map(|l| l["effort"].as_str())
-            .filter(|e| openai_responses::EFFORTS.contains(e))
-            .map(str::to_string)
-            .collect(),
-    )
+    Some(levels.iter().filter_map(|l| l["effort"].as_str()).filter(|e| openai_responses::EFFORTS.contains(e)).map(str::to_string).collect())
 }
 
 /// Parse an OpenAI-style model list (`data[]`, or ChatGPT's `models[]`).
@@ -315,14 +304,26 @@ pub fn parse_models(provider: &str, filter: ModelFilter, v: &serde_json::Value) 
     list.iter()
         .filter(|m| match filter {
             ModelFilter::TypeChat => m["type"].as_str().is_none_or(|t| t == "chat"),
-            ModelFilter::ChatEndpoint => m["supported_endpoints"]
-                .as_array()
-                .is_none_or(|e| e.iter().any(|x| x.as_str() == Some("chat.completions"))),
+            ModelFilter::ChatEndpoint => m["supported_endpoints"].as_array().is_none_or(|e| e.iter().any(|x| x.as_str() == Some("chat.completions"))),
             ModelFilter::OpenAiText => {
                 let id = m["id"].as_str().unwrap_or("");
-                !["embedding", "tts", "whisper", "dall-e", "image", "audio", "realtime", "moderation", "transcribe", "search", "sora", "davinci", "babbage"]
-                    .iter()
-                    .any(|k| id.contains(k))
+                ![
+                    "embedding",
+                    "tts",
+                    "whisper",
+                    "dall-e",
+                    "image",
+                    "audio",
+                    "realtime",
+                    "moderation",
+                    "transcribe",
+                    "search",
+                    "sora",
+                    "davinci",
+                    "babbage",
+                ]
+                .iter()
+                .any(|k| id.contains(k))
             }
             _ => true,
         })

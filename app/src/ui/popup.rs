@@ -2,16 +2,16 @@ use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    App, Bounds, BoxShadow, Context, Entity, FocusHandle, Focusable, Font, FontWeight, KeyBinding, ScrollHandle, SharedString, Size,
-    StyledText, Subscription, Task, TextRun, Window, WindowBackgroundAppearance, WindowBounds, WindowHandle, WindowKind,
-    WindowOptions, actions, canvas, div, hsla, layer_shell::*, point, prelude::*, px,
+    App, Bounds, BoxShadow, Context, Entity, FocusHandle, Focusable, Font, FontWeight, KeyBinding, ScrollHandle, SharedString, Size, StyledText,
+    Subscription, Task, TextRun, Window, WindowBackgroundAppearance, WindowBounds, WindowHandle, WindowKind, WindowOptions, actions, canvas, div,
+    hsla, layer_shell::*, point, prelude::*, px,
 };
 use kishi_agent::{AgentCommand, AgentEvent, AskRequest, ModelRef, ProjectContext, Selection};
 
 use super::input::{InputEvent, TextInput};
-use super::settings::Settings;
 use super::markdown::{self, Block, Span};
 use super::quote::{Placement, Quote, place};
+use super::settings::Settings;
 use super::theme::*;
 use super::thread::Thread;
 use crate::agent_bridge::{self, AppState};
@@ -84,9 +84,7 @@ impl Popup {
         let session = cx.global_mut::<AppState>().next_session();
         let focus = cx.focus_handle();
         window.focus(&input.read(cx).focus_handle(cx), cx);
-        let subscriptions = vec![
-            cx.subscribe_in(&input, window, |this, _, ev: &InputEvent, window, cx| this.on_input(*ev, window, cx)),
-        ];
+        let subscriptions = vec![cx.subscribe_in(&input, window, |this, _, ev: &InputEvent, window, cx| this.on_input(*ev, window, cx))];
         let blink = cx.spawn_in(window, async move |this, cx| {
             loop {
                 cx.background_executor().timer(Duration::from_millis(530)).await;
@@ -140,9 +138,8 @@ impl Popup {
     fn detect_project(&mut self, (window_info, selection): (Option<WindowInfo>, Option<String>), window: &mut Window, cx: &mut Context<Self>) {
         self.detecting = true;
         let roots = Config::load().search_roots();
-        let task = cx.background_executor().spawn(async move {
-            crate::platform::project::detect(window_info.as_ref(), selection.as_deref(), &roots)
-        });
+        let task =
+            cx.background_executor().spawn(async move { crate::platform::project::detect(window_info.as_ref(), selection.as_deref(), &roots) });
         cx.spawn_in(window, async move |this, cx| {
             let project = task.await;
             let _ = this.update_in(cx, |p, window, cx| {
@@ -190,9 +187,11 @@ impl Popup {
             return; // nothing selected and nothing asked
         }
         let config = Config::load();
-        let model = config.model.as_deref().and_then(ModelRef::parse).or_else(|| {
-            cx.global::<AppState>().registry.script().map(|_| ModelRef { provider: "scripted".into(), model: "script".into() })
-        });
+        let model = config
+            .model
+            .as_deref()
+            .and_then(ModelRef::parse)
+            .or_else(|| cx.global::<AppState>().registry.script().map(|_| ModelRef { provider: "scripted".into(), model: "script".into() }));
         self.thread.start(&question);
         self.input.update(cx, |i, cx| i.clear(cx));
         let Some(model) = model else {
@@ -209,13 +208,7 @@ impl Popup {
             }
             ok
         });
-        let request = AskRequest {
-            model,
-            effort,
-            selection: self.selection.clone(),
-            project: self.attached_project().cloned(),
-            question,
-        };
+        let request = AskRequest { model, effort, selection: self.selection.clone(), project: self.attached_project().cloned(), question };
         crate::debug!("ask sent (session {})", self.thread.session);
         agent_bridge::send(cx, AgentCommand::Ask { session: self.thread.session, request: Box::new(request) });
         self.scroll.scroll_to_bottom();
@@ -313,7 +306,14 @@ impl Popup {
                 return;
             }
             text.push_str(s);
-            runs.push(TextRun { len: s.len(), font: font.clone(), color: color.into(), background_color: bg.map(Into::into), underline: None, strikethrough: None });
+            runs.push(TextRun {
+                len: s.len(),
+                font: font.clone(),
+                color: color.into(),
+                background_color: bg.map(Into::into),
+                underline: None,
+                strikethrough: None,
+            });
         };
         for span in spans {
             match span {
@@ -370,14 +370,8 @@ impl Popup {
     }
 
     fn render_thread(&self, window: &Window) -> impl IntoElement {
-        div()
-            .id("thread")
-            .flex_shrink(1.)
-            .min_h(px(0.))
-            .overflow_y_scroll()
-            .track_scroll(&self.scroll)
-            .px(px(PAD_X))
-            .children(self.thread.exchanges.iter().map(|ex| {
+        div().id("thread").flex_shrink(1.).min_h(px(0.)).overflow_y_scroll().track_scroll(&self.scroll).px(px(PAD_X)).children(
+            self.thread.exchanges.iter().map(|ex| {
                 div()
                     .pt(px(12.))
                     .when(!ex.question.is_empty(), |d| {
@@ -389,33 +383,26 @@ impl Popup {
                     .when_some(ex.note.clone(), |d, note| {
                         d.child(div().text_color(text_3()).text_size(px(SMALL_SIZE)).line_height(px(SMALL_LINE)).child(note))
                     })
-            }))
+            }),
+        )
     }
 
     fn render_footer(&self) -> impl IntoElement {
         let kbd = |k: &'static str| {
             div().text_size(px(10.5)).line_height(px(14.)).text_color(text_2()).bg(kbd_bg()).rounded(px(4.)).px(px(5.)).py(px(1.)).child(k)
         };
-        div()
-            .flex()
-            .flex_none()
-            .justify_end()
-            .border_t_1()
-            .border_color(divider())
-            .px(px(10.))
-            .py(px(7.))
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(8.))
-                    .px(px(7.))
-                    .py(px(4.))
-                    .text_size(px(12.))
-                    .text_color(text_1())
-                    .child("Replace selection")
-                    .child(div().flex().gap(px(3.)).child(kbd("ctrl")).child(kbd("↵"))),
-            )
+        div().flex().flex_none().justify_end().border_t_1().border_color(divider()).px(px(10.)).py(px(7.)).child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .px(px(7.))
+                .py(px(4.))
+                .text_size(px(12.))
+                .text_color(text_1())
+                .child("Replace selection")
+                .child(div().flex().gap(px(3.)).child(kbd("ctrl")).child(kbd("↵"))),
+        )
     }
 }
 
@@ -432,15 +419,15 @@ impl Render for Popup {
                 .text_color(text_2())
                 .overflow_hidden()
                 .when(q.prose, |d| d.text_size(px(SMALL_SIZE)).line_height(px(SMALL_LINE)).line_clamp(QUOTE_MAX_LINES))
-                .when(!q.prose, |d| d.font_family(MONO_FONT).text_size(px(CODE_SIZE)).line_height(px(CODE_LINE)).max_h(px(CODE_LINE * QUOTE_MAX_LINES as f32)))
+                .when(!q.prose, |d| {
+                    d.font_family(MONO_FONT).text_size(px(CODE_SIZE)).line_height(px(CODE_LINE)).max_h(px(CODE_LINE * QUOTE_MAX_LINES as f32))
+                })
                 .child(q.text.clone())
         });
         let in_settings = self.settings.is_some();
         let quote = quote.filter(|_| !in_settings);
         let has_thread = self.thread.answered() && !in_settings;
-        let project_name = self
-            .attached_project()
-            .and_then(|p| p.root.file_name().map(|n| n.to_string_lossy().into_owned()));
+        let project_name = self.attached_project().and_then(|p| p.root.file_name().map(|n| n.to_string_lossy().into_owned()));
         let input_row = div()
             .flex()
             .flex_none()
@@ -451,7 +438,9 @@ impl Render for Popup {
             .pb(px(INPUT_PAD_BOTTOM))
             .when(has_thread || in_settings, |d| d.mt(px(4.)).border_t_1().border_color(divider()))
             .child(self.input.clone())
-            .when_some(project_name.filter(|_| !in_settings), |d, name| d.child(div().flex_none().text_size(px(12.)).text_color(text_3()).child(name)));
+            .when_some(project_name.filter(|_| !in_settings), |d, name| {
+                d.child(div().flex_none().text_size(px(12.)).text_color(text_3()).child(name))
+            });
         let entity = cx.entity();
         let max_h = self.placement.max_height;
         let card = div()

@@ -30,9 +30,12 @@ impl AppState {
 pub fn start(cx: &mut App, config: &Config) {
     let registry = crate::cli::registry(config, None);
     let (tx, mut rx) = futures::channel::mpsc::unbounded::<AgentEvent>();
-    let agent = Arc::new(Agent::new(registry.clone(), Arc::new(move |e| {
-        let _ = tx.unbounded_send(e);
-    })));
+    let agent = Arc::new(Agent::new(
+        registry.clone(),
+        Arc::new(move |e| {
+            let _ = tx.unbounded_send(e);
+        }),
+    ));
     cx.set_global(AppState { agent, registry, popup: None, next_session: 0 });
     cx.spawn(async move |cx| {
         while let Some(event) = rx.next().await {

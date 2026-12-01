@@ -75,12 +75,8 @@ pub fn body(req: &TurnRequest, quirks: &Quirks) -> Value {
 /// Plan-limit errors from the ChatGPT plan (they arrive as `response.failed`).
 pub fn chatgpt_error(code: &str) -> Option<&'static str> {
     match code {
-        "subscription_sharing_usage_limit_exceeded" => {
-            Some("ChatGPT plan limit reached. It resets later; you can pick another model in settings.")
-        }
-        "subscription_sharing_usage_unavailable" => {
-            Some("ChatGPT plan usage isn't available for this account right now.")
-        }
+        "subscription_sharing_usage_limit_exceeded" => Some("ChatGPT plan limit reached. It resets later; you can pick another model in settings."),
+        "subscription_sharing_usage_unavailable" => Some("ChatGPT plan usage isn't available for this account right now."),
         _ => None,
     }
 }

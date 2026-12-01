@@ -70,10 +70,7 @@ impl Native {
         Self { format, items }
     }
     pub fn from_values(format: Format, values: &[Value]) -> Self {
-        let items = values
-            .iter()
-            .map(|v| RawValue::from_string(v.to_string()).expect("valid JSON"))
-            .collect();
+        let items = values.iter().map(|v| RawValue::from_string(v.to_string()).expect("valid JSON")).collect();
         Self { format, items }
     }
 }

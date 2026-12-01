@@ -27,8 +27,7 @@ pub fn home() -> PathBuf {
 /// The project root above `dir`: the nearest folder with `.git`, else the nearest with a
 /// project manifest. Home and `/` are never projects.
 pub fn project_root(dir: &Path, home: &Path) -> Option<PathBuf> {
-    const MARKERS: [&str; 8] =
-        ["Cargo.toml", "package.json", "pyproject.toml", "go.mod", "setup.py", "pom.xml", "build.gradle", "CMakeLists.txt"];
+    const MARKERS: [&str; 8] = ["Cargo.toml", "package.json", "pyproject.toml", "go.mod", "setup.py", "pom.xml", "build.gradle", "CMakeLists.txt"];
     let mut manifest = None;
     for d in dir.ancestors() {
         if d == home || d == Path::new("/") {
@@ -161,13 +160,14 @@ pub fn by_title(title: &str, selection: Option<&str>, roots: &[PathBuf], home: &
     if names.is_empty() {
         return None;
     }
-    let candidates: Vec<PathBuf> =
-        walk(roots, deadline).filter(|p| p.file_name().is_some_and(|n| names.iter().any(|x| x.as_str() == n))).collect();
+    let candidates: Vec<PathBuf> = walk(roots, deadline).filter(|p| p.file_name().is_some_and(|n| names.iter().any(|x| x.as_str() == n))).collect();
     if candidates.is_empty() {
         return None;
     }
     // Prefer files in a project the title names, then files containing the selection.
-    let named = |p: &PathBuf| project_root(p.parent().unwrap_or(p), home).and_then(|r| r.file_name().map(|n| title_names(title, &n.to_string_lossy()))).unwrap_or(false);
+    let named = |p: &PathBuf| {
+        project_root(p.parent().unwrap_or(p), home).and_then(|r| r.file_name().map(|n| title_names(title, &n.to_string_lossy()))).unwrap_or(false)
+    };
     let mut confirmed: Vec<(PathBuf, usize)> = Vec::new();
     if let Some(sel) = selection {
         for p in &candidates {
@@ -192,11 +192,7 @@ pub fn by_title(title: &str, selection: Option<&str>, roots: &[PathBuf], home: &
 
 /// The selection's most distinctive line: the longest one with enough real characters.
 pub fn distinctive_line(selection: &str) -> Option<&str> {
-    selection
-        .lines()
-        .map(str::trim)
-        .filter(|l| l.chars().filter(|c| c.is_alphanumeric()).count() >= 8)
-        .max_by_key(|l| l.len())
+    selection.lines().map(str::trim).filter(|l| l.chars().filter(|c| c.is_alphanumeric()).count() >= 8).max_by_key(|l| l.len())
 }
 
 fn looks_like_code(s: &str) -> bool {
@@ -239,9 +235,9 @@ pub fn detect(window: Option<&super::WindowInfo>, selection: Option<&str>, roots
         .and_then(|w| by_process(w.pid, title, &home))
         .map(|root| {
             // The file and line too, when the title names a file inside that project.
-            let file = title_files(title).into_iter().find_map(|n| {
-                walk(std::slice::from_ref(&root), deadline).find(|p| p.file_name().is_some_and(|f| f == n.as_str()))
-            });
+            let file = title_files(title)
+                .into_iter()
+                .find_map(|n| walk(std::slice::from_ref(&root), deadline).find(|p| p.file_name().is_some_and(|f| f == n.as_str())));
             let line = file.as_ref().zip(selection).and_then(|(f, s)| read_small(f).and_then(|t| line_of(&t, s)));
             ProjectContext { root, file, line, how: ProjectHow::Process }
         })
@@ -263,7 +259,10 @@ pub fn detect(window: Option<&super::WindowInfo>, selection: Option<&str>, roots
             .map(|p| format!(
                 " → {}{}",
                 p.root.display(),
-                p.file.as_ref().map(|f| format!(" ({}{})", f.strip_prefix(&p.root).unwrap_or(f).display(), p.line.map(|l| format!(":{l}")).unwrap_or_default())).unwrap_or_default()
+                p.file
+                    .as_ref()
+                    .map(|f| format!(" ({}{})", f.strip_prefix(&p.root).unwrap_or(f).display(), p.line.map(|l| format!(":{l}")).unwrap_or_default()))
+                    .unwrap_or_default()
             ))
             .unwrap_or_default()
     );
@@ -354,7 +353,10 @@ mod tests {
         let p = by_content("let task = args[2].clone();", std::slice::from_ref(&t.0), Path::new("/nonexistent"), far()).unwrap();
         assert_eq!(p.file.unwrap(), t.0.join("app/src/cli.rs"), "gitignored folders are skipped");
         assert_eq!(p.line, Some(2));
-        assert!(by_content("Ownership is a set of rules.", std::slice::from_ref(&t.0), Path::new("/nonexistent"), far()).is_none(), "prose isn't searched");
+        assert!(
+            by_content("Ownership is a set of rules.", std::slice::from_ref(&t.0), Path::new("/nonexistent"), far()).is_none(),
+            "prose isn't searched"
+        );
     }
 
     #[test]

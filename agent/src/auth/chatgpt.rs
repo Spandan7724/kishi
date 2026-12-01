@@ -380,12 +380,7 @@ impl ChatGpt {
         crate::debug!("refreshing the ChatGPT access token");
         let req = Request::post_form(
             self.token_url(),
-            &[
-                ("grant_type", "refresh_token"),
-                ("client_id", &t.client_id),
-                ("refresh_token", &t.refresh_token),
-                ("resource", RESOURCE),
-            ],
+            &[("grant_type", "refresh_token"), ("client_id", &t.client_id), ("refresh_token", &t.refresh_token), ("resource", RESOURCE)],
         );
         let v = match http::send(&req, None) {
             Ok(r) => r.json()?,
@@ -417,23 +412,15 @@ impl ChatGpt {
         let Some(t) = self.tokens() else { return Ok(None) };
         let note = match self.revoke(&t) {
             Ok(()) => None,
-            Err(e) => Some(format!(
-                "Signed out here, but revocation couldn't be confirmed ({e}). You can disconnect the app in ChatGPT settings."
-            )),
+            Err(e) => Some(format!("Signed out here, but revocation couldn't be confirmed ({e}). You can disconnect the app in ChatGPT settings.")),
         };
         self.store.delete(TOKENS_KEY)?;
         Ok(note)
     }
 
     fn revoke(&self, t: &Tokens) -> Result<()> {
-        let endpoint = self.discovery()?["revocation_endpoint"]
-            .as_str()
-            .map(str::to_string)
-            .ok_or_else(|| Error::new("no revocation endpoint"))?;
-        let req = Request::post_form(
-            endpoint,
-            &[("token", &t.refresh_token), ("token_type_hint", "refresh_token"), ("client_id", &t.client_id)],
-        );
+        let endpoint = self.discovery()?["revocation_endpoint"].as_str().map(str::to_string).ok_or_else(|| Error::new("no revocation endpoint"))?;
+        let req = Request::post_form(endpoint, &[("token", &t.refresh_token), ("token_type_hint", "refresh_token"), ("client_id", &t.client_id)]);
         // http::send retries network errors and 5xx with backoff.
         http::send(&req, None).map(|_| ()).map_err(|f| Error::new(f.server_message().unwrap_or(f.message)))
     }
@@ -500,11 +487,8 @@ fn handle_callback(stream: TcpStream) -> Result<Option<Callback>> {
     }
     let cb = Callback::parse(query);
     let page = if cb.code.is_some() { PAGE_OK } else { PAGE_FAIL };
-    let _ = write!(
-        out,
-        "HTTP/1.1 200 OK\r\ncontent-type: text/html; charset=utf-8\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{page}",
-        page.len()
-    );
+    let _ =
+        write!(out, "HTTP/1.1 200 OK\r\ncontent-type: text/html; charset=utf-8\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{page}", page.len());
     Ok(Some(cb))
 }
 

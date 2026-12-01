@@ -17,10 +17,7 @@ use crate::ui::settings::{Action, EndpointDraft, EndpointStep, ProviderInfo, Row
 use crate::ui::theme::*;
 
 fn provider_infos(reg: &Registry) -> Vec<ProviderInfo> {
-    reg.providers()
-        .iter()
-        .map(|d: &ProviderDef| ProviderInfo::from_def(d, reg.has_credentials(d), reg.key_source(d)))
-        .collect()
+    reg.providers().iter().map(|d: &ProviderDef| ProviderInfo::from_def(d, reg.has_credentials(d), reg.key_source(d))).collect()
 }
 
 impl Popup {
@@ -272,19 +269,17 @@ impl Popup {
                 self.background(
                     cx,
                     move || reg.save_key(&provider, &text).map(|_| provider),
-                    |p, r, window, cx| {
-                        match r {
-                            Ok(provider) => {
-                                p.set_stage(Stage::List, window, cx);
-                                if let Some(s) = &mut p.settings {
-                                    s.status = None;
-                                }
-                                p.refresh_models(Some(provider), cx);
+                    |p, r, window, cx| match r {
+                        Ok(provider) => {
+                            p.set_stage(Stage::List, window, cx);
+                            if let Some(s) = &mut p.settings {
+                                s.status = None;
                             }
-                            Err(e) => {
-                                p.status(e.0);
-                                p.set_stage(Stage::List, window, cx);
-                            }
+                            p.refresh_models(Some(provider), cx);
+                        }
+                        Err(e) => {
+                            p.status(e.0);
+                            p.set_stage(Stage::List, window, cx);
                         }
                     },
                 );
@@ -320,9 +315,7 @@ impl Popup {
                 self.prefill_key_from_selection(&name, cx);
             }
             Row::SignIn => self.sign_in(window, cx),
-            Row::AddEndpoint => {
-                self.set_stage(Stage::Endpoint { step: EndpointStep::Name, draft: EndpointDraft::default() }, window, cx)
-            }
+            Row::AddEndpoint => self.set_stage(Stage::Endpoint { step: EndpointStep::Name, draft: EndpointDraft::default() }, window, cx),
             Row::Shortcut => self.record_shortcut(window, cx),
             Row::StartAtLogin => {
                 let on = !s.autostart_on;
@@ -508,7 +501,14 @@ impl Popup {
                             models::save_cache(&cache);
                             p.set_stage(Stage::List, window, cx);
                         } else {
-                            p.set_stage(Stage::Endpoint { step: EndpointStep::ModelId, draft: EndpointDraft { id: Some(draft.id.clone().unwrap_or_default()), ..draft.clone() } }, window, cx);
+                            p.set_stage(
+                                Stage::Endpoint {
+                                    step: EndpointStep::ModelId,
+                                    draft: EndpointDraft { id: Some(draft.id.clone().unwrap_or_default()), ..draft.clone() },
+                                },
+                                window,
+                                cx,
+                            );
                         }
                         p.status(line);
                     },
@@ -696,7 +696,13 @@ impl Popup {
                 Row::AddEndpoint => line("Add OpenAI-compatible endpoint".into(), String::new(), sel, false).mt(px(6.)).into_any_element(),
                 Row::Shortcut => line("Shortcut".into(), shortcut_label(s.config.shortcut()), sel, false).into_any_element(),
                 Row::StartAtLogin => {
-                    let right = if !s.session_target { "unavailable".into() } else if s.autostart_on { "on".into() } else { "off".into() };
+                    let right = if !s.session_target {
+                        "unavailable".into()
+                    } else if s.autostart_on {
+                        "on".into()
+                    } else {
+                        "off".into()
+                    };
                     line("Start at login".into(), right, sel, false).into_any_element()
                 }
                 Row::RemoveAll => line("Remove from this computer".into(), String::new(), sel, false).into_any_element(),

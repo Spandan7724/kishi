@@ -70,7 +70,11 @@ fn text_only_every_format() {
 
 #[test]
 fn one_tool_call_every_format() {
-    for (f, p) in [(Format::Anthropic, "anthropic/tool_call.sse"), (Format::OpenAiResponses, "responses/tool_call.sse"), (Format::OpenAiChat, "chat/tool_call.sse")] {
+    for (f, p) in [
+        (Format::Anthropic, "anthropic/tool_call.sse"),
+        (Format::OpenAiResponses, "responses/tool_call.sse"),
+        (Format::OpenAiChat, "chat/tool_call.sse"),
+    ] {
         let out = parse(f, p).1.unwrap();
         assert_eq!(out.stop, Stop::ToolUse, "{p}");
         let c = calls(&out);
@@ -82,7 +86,11 @@ fn one_tool_call_every_format() {
 
 #[test]
 fn two_parallel_tool_calls_every_format() {
-    for (f, p) in [(Format::Anthropic, "anthropic/parallel_tools.sse"), (Format::OpenAiResponses, "responses/parallel_tools.sse"), (Format::OpenAiChat, "chat/parallel_tools.sse")] {
+    for (f, p) in [
+        (Format::Anthropic, "anthropic/parallel_tools.sse"),
+        (Format::OpenAiResponses, "responses/parallel_tools.sse"),
+        (Format::OpenAiChat, "chat/parallel_tools.sse"),
+    ] {
         let out = parse(f, p).1.unwrap();
         let c = calls(&out);
         assert_eq!(c.len(), 2, "{p}");
@@ -94,7 +102,11 @@ fn two_parallel_tool_calls_every_format() {
 
 #[test]
 fn argument_deltas_split_mid_token() {
-    for (f, p) in [(Format::Anthropic, "anthropic/split_args.sse"), (Format::OpenAiResponses, "responses/split_args.sse"), (Format::OpenAiChat, "chat/split_args.sse")] {
+    for (f, p) in [
+        (Format::Anthropic, "anthropic/split_args.sse"),
+        (Format::OpenAiResponses, "responses/split_args.sse"),
+        (Format::OpenAiChat, "chat/split_args.sse"),
+    ] {
         let (text, out) = parse(f, p);
         let out = out.unwrap();
         assert_eq!(text, "Clone it.");
@@ -194,8 +206,24 @@ fn chatgpt_and_openai_bodies() {
     assert_eq!(b["store"], false);
     assert_eq!(b["stream"], true);
     assert_eq!(b["instructions"], crate::prompt::SYSTEM);
-    for rejected in ["background", "conversation", "max_output_tokens", "max_tool_calls", "metadata", "moderation", "multi_agent", "prompt",
-        "prompt_cache_retention", "safety_identifier", "temperature", "top_logprobs", "top_p", "truncation", "user", "previous_response_id"] {
+    for rejected in [
+        "background",
+        "conversation",
+        "max_output_tokens",
+        "max_tool_calls",
+        "metadata",
+        "moderation",
+        "multi_agent",
+        "prompt",
+        "prompt_cache_retention",
+        "safety_identifier",
+        "temperature",
+        "top_logprobs",
+        "top_p",
+        "truncation",
+        "user",
+        "previous_response_id",
+    ] {
         assert!(b.get(rejected).is_none(), "{rejected}");
     }
     assert!(b["input"].as_array().unwrap().iter().all(|i| i["role"] != "system"), "no system message items");
@@ -236,7 +264,14 @@ fn chat_bodies_and_quirks() {
     let (_, b) = body_of(&provider("deepseek"), &req(&hist, &t, None));
     assert!(b["tools"][0]["function"].get("strict").is_none());
     // A custom endpoint with no key: no auth header
-    let def = registry::custom_def(&CustomProvider { id: "local".into(), name: "Local".into(), format: "openai-chat".into(), base_url: "http://127.0.0.1:9/v1".into(), api_key_cmd: None, models: vec![] });
+    let def = registry::custom_def(&CustomProvider {
+        id: "local".into(),
+        name: "Local".into(),
+        format: "openai-chat".into(),
+        base_url: "http://127.0.0.1:9/v1".into(),
+        api_key_cmd: None,
+        models: vec![],
+    });
     let p = HttpProvider { def, credential: Credential::None };
     let (h, _) = body_of(&p, &req(&hist, &t, None));
     assert!(header(&h, "authorization").is_none());
@@ -304,7 +339,8 @@ fn model_list_filters() {
     let m = parse_models("inception", ModelFilter::ChatEndpoint, &inc);
     assert_eq!(m.len(), 1);
     assert_eq!(m[0].name.as_deref(), Some("Inception: Mercury 3"));
-    let gpt = json!({"models": [{"slug": "gpt-6.1-sol", "display_name": "GPT-6.1 Sol", "visibility": "list"}, {"slug": "hidden", "visibility": "hide"}]});
+    let gpt =
+        json!({"models": [{"slug": "gpt-6.1-sol", "display_name": "GPT-6.1 Sol", "visibility": "list"}, {"slug": "hidden", "visibility": "hide"}]});
     let m = parse_models("chatgpt", ModelFilter::ChatGptList, &gpt);
     assert_eq!((m.len(), m[0].id.as_str(), m[0].name.as_deref()), (1, "gpt-6.1-sol", Some("GPT-6.1 Sol")));
     assert_eq!(m[0].efforts, None);
@@ -356,7 +392,15 @@ fn chat_sse(text: &str, tool: Option<(&str, &str)>) -> String {
 fn setup(server: &MockServer) -> Arc<Registry> {
     unsafe { std::env::set_var("KISHI_HTTP_BACKOFF_MS", "5") };
     let reg = Registry::new(Arc::new(MemoryStore::default()), &[], Box::new(|_| None));
-    reg.set_custom(CustomProvider { id: "mock".into(), name: "Mock".into(), format: "openai-chat".into(), base_url: format!("{}/v1", server.base), api_key_cmd: None, models: vec![] }).unwrap();
+    reg.set_custom(CustomProvider {
+        id: "mock".into(),
+        name: "Mock".into(),
+        format: "openai-chat".into(),
+        base_url: format!("{}/v1", server.base),
+        api_key_cmd: None,
+        models: vec![],
+    })
+    .unwrap();
     reg.save_key("mock", "sk-test").unwrap();
     Arc::new(reg)
 }
@@ -436,7 +480,9 @@ fn session_tool_loop_reads_the_project() {
 
 #[test]
 fn session_abort_mid_stream() {
-    let chunks: Vec<String> = (0..40).map(|i| format!("data: {}\n\n", json!({"choices": [{"index": 0, "delta": {"content": format!("w{i} ")}, "finish_reason": null}]}))).collect();
+    let chunks: Vec<String> = (0..40)
+        .map(|i| format!("data: {}\n\n", json!({"choices": [{"index": 0, "delta": {"content": format!("w{i} ")}, "finish_reason": null}]})))
+        .collect();
     let server = MockServer::start(move |_, _| Reply::sse_slow(chunks.clone(), Duration::from_millis(30)));
     let reg = setup(&server);
     let mut s = crate::session::Session::new(3, reg);
@@ -507,7 +553,11 @@ fn agent_front_runs_sessions_on_threads() {
 fn scripted_provider_replays_turns() {
     let dir = crate::tools::tempdir::Dir::new("script");
     let path = dir.path().join("s.json");
-    std::fs::write(&path, r#"{"turns":[{"text":"explained"},{"text":"fixed","tool_calls":[{"name":"propose_replacement","arguments":{"text":"x.clone()"}}]}]}"#).unwrap();
+    std::fs::write(
+        &path,
+        r#"{"turns":[{"text":"explained"},{"text":"fixed","tool_calls":[{"name":"propose_replacement","arguments":{"text":"x.clone()"}}]}]}"#,
+    )
+    .unwrap();
     let reg = Registry::new(Arc::new(MemoryStore::default()), &[], Box::new(|_| None));
     reg.set_script(Some(path));
     let mut s = crate::session::Session::new(6, Arc::new(reg));

@@ -66,32 +66,99 @@ pub fn builtins() -> Vec<ProviderDef> {
     let chat = openai_chat::EFFORTS;
     vec![
         def("anthropic", "Anthropic", Anthropic, "https://api.anthropic.com/v1", key("ANTHROPIC_API_KEY"), q(), anthropic::EFFORTS),
-        def("openai", "OpenAI", OpenAiResponses, "https://api.openai.com/v1", key("OPENAI_API_KEY"),
-            Quirks { model_filter: ModelFilter::OpenAiText, ..q() }, openai_responses::EFFORTS),
-        def("chatgpt", "ChatGPT plan", OpenAiResponses, "https://api.openai.com/v1", Auth::ChatGpt,
-            Quirks { chatgpt: true, model_filter: ModelFilter::ChatGptList, ..q() }, openai_responses::EFFORTS),
-        def("opencode-go", "OpenCode Go", OpenAiChat, "https://opencode.ai/inference/go/v1", key("OPENCODE_API_KEY"),
-            Quirks { session_header: true, model_filter: ModelFilter::TypeChat, ..q() }, chat),
-        def("google", "Gemini", OpenAiChat, "https://generativelanguage.googleapis.com/v1beta/openai", key("GEMINI_API_KEY"),
-            Quirks { strict: false, model_filter: ModelFilter::StripModelsPrefix, ..q() }, openai_chat::GEMINI_EFFORTS),
-        def("inception", "Inception", OpenAiChat, "https://api.inceptionlabs.ai/v1", key("INCEPTION_API_KEY"),
-            Quirks { model_filter: ModelFilter::ChatEndpoint, ..q() }, openai_chat::INCEPTION_EFFORTS),
-        def("openrouter", "OpenRouter", OpenAiChat, "https://openrouter.ai/api/v1", key("OPENROUTER_API_KEY"),
-            Quirks { nested_reasoning: true, include_usage: false, ..q() }, chat),
-        def("groq", "Groq", OpenAiChat, "https://api.groq.com/openai/v1", key("GROQ_API_KEY"),
-            Quirks { include_usage: false, ..q() }, &["none", "low", "medium", "high"]),
-        def("deepseek", "DeepSeek", OpenAiChat, "https://api.deepseek.com", key("DEEPSEEK_API_KEY"),
-            Quirks { strict: false, ..q() }, &["none", "low", "high", "max"]),
-        def("mistral", "Mistral", OpenAiChat, "https://api.mistral.ai/v1", key("MISTRAL_API_KEY"),
-            Quirks { include_usage: false, ..q() }, chat),
-        def("cerebras", "Cerebras", OpenAiChat, "https://api.cerebras.ai/v1", key("CEREBRAS_API_KEY"),
-            Quirks { include_usage: false, ..q() }, &["none", "low", "medium", "high", "max"]),
-        def("moonshot", "Moonshot AI", OpenAiChat, "https://api.moonshot.ai/v1", key("MOONSHOT_API_KEY"),
-            Quirks { strict: false, ..q() }, &["low", "high", "max"]),
-        def("ollama", "Ollama", OpenAiChat, "http://127.0.0.1:11434/v1", local(),
-            Quirks { strict: false, ..q() }, &["low", "medium", "high"]),
-        def("lmstudio", "LM Studio", OpenAiChat, "http://127.0.0.1:1234/v1", local(),
-            Quirks { strict: false, include_usage: false, ..q() }, &[]),
+        def(
+            "openai",
+            "OpenAI",
+            OpenAiResponses,
+            "https://api.openai.com/v1",
+            key("OPENAI_API_KEY"),
+            Quirks { model_filter: ModelFilter::OpenAiText, ..q() },
+            openai_responses::EFFORTS,
+        ),
+        def(
+            "chatgpt",
+            "ChatGPT plan",
+            OpenAiResponses,
+            "https://api.openai.com/v1",
+            Auth::ChatGpt,
+            Quirks { chatgpt: true, model_filter: ModelFilter::ChatGptList, ..q() },
+            openai_responses::EFFORTS,
+        ),
+        def(
+            "opencode-go",
+            "OpenCode Go",
+            OpenAiChat,
+            "https://opencode.ai/inference/go/v1",
+            key("OPENCODE_API_KEY"),
+            Quirks { session_header: true, model_filter: ModelFilter::TypeChat, ..q() },
+            chat,
+        ),
+        def(
+            "google",
+            "Gemini",
+            OpenAiChat,
+            "https://generativelanguage.googleapis.com/v1beta/openai",
+            key("GEMINI_API_KEY"),
+            Quirks { strict: false, model_filter: ModelFilter::StripModelsPrefix, ..q() },
+            openai_chat::GEMINI_EFFORTS,
+        ),
+        def(
+            "inception",
+            "Inception",
+            OpenAiChat,
+            "https://api.inceptionlabs.ai/v1",
+            key("INCEPTION_API_KEY"),
+            Quirks { model_filter: ModelFilter::ChatEndpoint, ..q() },
+            openai_chat::INCEPTION_EFFORTS,
+        ),
+        def(
+            "openrouter",
+            "OpenRouter",
+            OpenAiChat,
+            "https://openrouter.ai/api/v1",
+            key("OPENROUTER_API_KEY"),
+            Quirks { nested_reasoning: true, include_usage: false, ..q() },
+            chat,
+        ),
+        def(
+            "groq",
+            "Groq",
+            OpenAiChat,
+            "https://api.groq.com/openai/v1",
+            key("GROQ_API_KEY"),
+            Quirks { include_usage: false, ..q() },
+            &["none", "low", "medium", "high"],
+        ),
+        def(
+            "deepseek",
+            "DeepSeek",
+            OpenAiChat,
+            "https://api.deepseek.com",
+            key("DEEPSEEK_API_KEY"),
+            Quirks { strict: false, ..q() },
+            &["none", "low", "high", "max"],
+        ),
+        def("mistral", "Mistral", OpenAiChat, "https://api.mistral.ai/v1", key("MISTRAL_API_KEY"), Quirks { include_usage: false, ..q() }, chat),
+        def(
+            "cerebras",
+            "Cerebras",
+            OpenAiChat,
+            "https://api.cerebras.ai/v1",
+            key("CEREBRAS_API_KEY"),
+            Quirks { include_usage: false, ..q() },
+            &["none", "low", "medium", "high", "max"],
+        ),
+        def(
+            "moonshot",
+            "Moonshot AI",
+            OpenAiChat,
+            "https://api.moonshot.ai/v1",
+            key("MOONSHOT_API_KEY"),
+            Quirks { strict: false, ..q() },
+            &["low", "high", "max"],
+        ),
+        def("ollama", "Ollama", OpenAiChat, "http://127.0.0.1:11434/v1", local(), Quirks { strict: false, ..q() }, &["low", "medium", "high"]),
+        def("lmstudio", "LM Studio", OpenAiChat, "http://127.0.0.1:1234/v1", local(), Quirks { strict: false, include_usage: false, ..q() }, &[]),
     ]
 }
 
@@ -263,9 +330,7 @@ impl Registry {
     /// Where the provider's key comes from, if anywhere.
     pub fn key_source(&self, def: &ProviderDef) -> Option<KeySource> {
         match &def.auth {
-            Auth::ApiKey { env, .. } => {
-                keys::resolve(&*self.store, &def.id, def.api_key_cmd.as_deref(), env.as_deref(), &*self.env).map(|(_, s)| s)
-            }
+            Auth::ApiKey { env, .. } => keys::resolve(&*self.store, &def.id, def.api_key_cmd.as_deref(), env.as_deref(), &*self.env).map(|(_, s)| s),
             Auth::ChatGpt => None,
         }
     }
@@ -283,13 +348,11 @@ impl Registry {
     /// Resolve credentials now (refreshing a ChatGPT token if needed).
     pub fn credential(&self, def: &ProviderDef) -> Result<Credential> {
         match &def.auth {
-            Auth::ApiKey { env, optional } => {
-                match keys::resolve(&*self.store, &def.id, def.api_key_cmd.as_deref(), env.as_deref(), &*self.env) {
-                    Some((k, _)) => Ok(Credential::Bearer(k)),
-                    None if *optional => Ok(Credential::None),
-                    None => Err(Error::new(format!("No key for {}. Add one in settings (ctrl ,).", def.name))),
-                }
-            }
+            Auth::ApiKey { env, optional } => match keys::resolve(&*self.store, &def.id, def.api_key_cmd.as_deref(), env.as_deref(), &*self.env) {
+                Some((k, _)) => Ok(Credential::Bearer(k)),
+                None if *optional => Ok(Credential::None),
+                None => Err(Error::new(format!("No key for {}. Add one in settings (ctrl ,).", def.name))),
+            },
             Auth::ChatGpt => self.chatgpt.access_token().map(Credential::Bearer),
         }
     }
@@ -321,11 +384,7 @@ mod tests {
     use crate::auth::keys::MemoryStore;
 
     fn reg(env: &'static [(&'static str, &'static str)]) -> Registry {
-        Registry::new(
-            Arc::new(MemoryStore::default()),
-            &[],
-            Box::new(move |k: &str| env.iter().find(|(a, _)| *a == k).map(|(_, v)| v.to_string())),
-        )
+        Registry::new(Arc::new(MemoryStore::default()), &[], Box::new(move |k: &str| env.iter().find(|(a, _)| *a == k).map(|(_, v)| v.to_string())))
     }
 
     #[test]
@@ -360,7 +419,15 @@ mod tests {
 
         let id = r.new_custom_id("My Groq!");
         assert_eq!(id, "my-groq");
-        r.set_custom(CustomProvider { id: id.clone(), name: "My Groq".into(), format: "openai-chat".into(), base_url: "https://api.groq.com/openai/v1/".into(), api_key_cmd: None, models: vec![] }).unwrap();
+        r.set_custom(CustomProvider {
+            id: id.clone(),
+            name: "My Groq".into(),
+            format: "openai-chat".into(),
+            base_url: "https://api.groq.com/openai/v1/".into(),
+            api_key_cmd: None,
+            models: vec![],
+        })
+        .unwrap();
         let d = r.get(&id).unwrap();
         assert!(d.custom && d.base_url == "https://api.groq.com/openai/v1");
         assert!(matches!(r.credential(&d).unwrap(), Credential::None), "an empty key sends no auth header");
@@ -368,8 +435,28 @@ mod tests {
         assert!(matches!(r.credential(&d).unwrap(), Credential::Bearer(k) if k == "sk-1"));
         assert_eq!(r.custom_providers().len(), 1);
         assert_eq!(r.new_custom_id("My Groq"), "my-groq-2");
-        assert!(r.set_custom(CustomProvider { id: "openai".into(), name: "x".into(), format: "openai-chat".into(), base_url: "https://x".into(), api_key_cmd: None, models: vec![] }).is_err());
-        assert!(r.set_custom(CustomProvider { id: "bad".into(), name: "x".into(), format: "openai-chat".into(), base_url: "ftp://x".into(), api_key_cmd: None, models: vec![] }).is_err());
+        assert!(
+            r.set_custom(CustomProvider {
+                id: "openai".into(),
+                name: "x".into(),
+                format: "openai-chat".into(),
+                base_url: "https://x".into(),
+                api_key_cmd: None,
+                models: vec![]
+            })
+            .is_err()
+        );
+        assert!(
+            r.set_custom(CustomProvider {
+                id: "bad".into(),
+                name: "x".into(),
+                format: "openai-chat".into(),
+                base_url: "ftp://x".into(),
+                api_key_cmd: None,
+                models: vec![]
+            })
+            .is_err()
+        );
         r.remove_custom(&id).unwrap();
         assert!(r.get(&id).is_none());
         assert!(r.store().get(&keys::store_key(&id)).is_none(), "its key is removed too");

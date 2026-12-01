@@ -49,11 +49,7 @@ impl Request {
         }
     }
     pub fn post_form(url: impl Into<String>, fields: &[(&str, &str)]) -> Self {
-        let body = fields
-            .iter()
-            .map(|(k, v)| format!("{}={}", form_encode(k), form_encode(v)))
-            .collect::<Vec<_>>()
-            .join("&");
+        let body = fields.iter().map(|(k, v)| format!("{}={}", form_encode(k), form_encode(v))).collect::<Vec<_>>().join("&");
         Self {
             method: "POST",
             url: url.into(),
@@ -86,15 +82,13 @@ pub fn form_decode(s: &str) -> String {
     while i < bytes.len() {
         match bytes[i] {
             b'+' => out.push(b' '),
-            b'%' if i + 2 < bytes.len() => {
-                match u8::from_str_radix(std::str::from_utf8(&bytes[i + 1..i + 3]).unwrap_or("zz"), 16) {
-                    Ok(v) => {
-                        out.push(v);
-                        i += 2;
-                    }
-                    Err(_) => out.push(b'%'),
+            b'%' if i + 2 < bytes.len() => match u8::from_str_radix(std::str::from_utf8(&bytes[i + 1..i + 3]).unwrap_or("zz"), 16) {
+                Ok(v) => {
+                    out.push(v);
+                    i += 2;
                 }
-            }
+                Err(_) => out.push(b'%'),
+            },
             b => out.push(b),
         }
         i += 1;
@@ -116,11 +110,7 @@ impl Response {
         self.body.into_reader()
     }
     pub fn text(mut self) -> Result<String> {
-        self.body
-            .with_config()
-            .limit(20 * 1024 * 1024)
-            .read_to_string()
-            .map_err(|e| Error::new(format!("couldn't read the response: {e}")))
+        self.body.with_config().limit(20 * 1024 * 1024).read_to_string().map_err(|e| Error::new(format!("couldn't read the response: {e}")))
     }
     pub fn json(self) -> Result<Value> {
         let text = self.text()?;
@@ -150,13 +140,8 @@ impl Failure {
 
 pub fn server_message(body: &str) -> Option<String> {
     let v: Value = serde_json::from_str(body).ok()?;
-    let candidates = [
-        v.pointer("/error/message"),
-        v.get("error").filter(|e| e.is_string()),
-        v.get("message"),
-        v.get("detail"),
-        v.pointer("/0/error/message"),
-    ];
+    let candidates =
+        [v.pointer("/error/message"), v.get("error").filter(|e| e.is_string()), v.get("message"), v.get("detail"), v.pointer("/0/error/message")];
     candidates.into_iter().flatten().find_map(message_text).map(|s| one_line(&s, 200))
 }
 
@@ -173,11 +158,7 @@ fn message_text(m: &Value) -> Option<String> {
 /// Collapse whitespace and cut to `max` chars.
 pub fn one_line(s: &str, max: usize) -> String {
     let joined = s.split_whitespace().collect::<Vec<_>>().join(" ");
-    if joined.chars().count() > max {
-        format!("{}…", joined.chars().take(max).collect::<String>())
-    } else {
-        joined
-    }
+    if joined.chars().count() > max { format!("{}…", joined.chars().take(max).collect::<String>()) } else { joined }
 }
 
 fn retryable_status(s: u16) -> bool {
@@ -216,9 +197,7 @@ fn transport_message(e: &ureq::Error) -> String {
         ureq::Error::HostNotFound => "couldn't find the server (check the address or your connection)".into(),
         ureq::Error::ConnectionFailed => "couldn't connect to the server".into(),
         ureq::Error::Timeout(_) => "the server took too long to answer".into(),
-        ureq::Error::Io(io) if io.kind() == std::io::ErrorKind::ConnectionRefused => {
-            "the server refused the connection".into()
-        }
+        ureq::Error::Io(io) if io.kind() == std::io::ErrorKind::ConnectionRefused => "the server refused the connection".into(),
         other => one_line(&other.to_string(), 160),
     }
 }
@@ -235,11 +214,7 @@ fn run_once(req: &Request) -> std::result::Result<Response, ureq::Error> {
     let request = builder.body(req.body.clone().unwrap_or_default()).map_err(ureq::Error::Http)?;
     let response = AGENT.run(request)?;
     let status = response.status().as_u16();
-    let headers = response
-        .headers()
-        .iter()
-        .map(|(k, v)| (k.as_str().to_string(), v.to_str().unwrap_or_default().to_string()))
-        .collect();
+    let headers = response.headers().iter().map(|(k, v)| (k.as_str().to_string(), v.to_str().unwrap_or_default().to_string())).collect();
     Ok(Response { status, headers, body: response.into_body() })
 }
 

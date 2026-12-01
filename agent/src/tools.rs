@@ -132,20 +132,13 @@ impl Sandbox {
             ),
             None => None,
         };
-        let walk = ignore::WalkBuilder::new(&self.root)
-            .follow_links(false)
-            .require_git(false)
-            .sort_by_file_name(|a, b| a.cmp(b))
-            .build();
-        Ok(walk
-            .filter_map(Result::ok)
-            .filter(|e| e.file_type().is_some_and(|t| t.is_file()))
-            .take(WALK_MAX_FILES)
-            .map(|e| e.into_path())
-            .filter(move |p| {
+        let walk = ignore::WalkBuilder::new(&self.root).follow_links(false).require_git(false).sort_by_file_name(|a, b| a.cmp(b)).build();
+        Ok(walk.filter_map(Result::ok).filter(|e| e.file_type().is_some_and(|t| t.is_file())).take(WALK_MAX_FILES).map(|e| e.into_path()).filter(
+            move |p| {
                 let rel = p.strip_prefix(&self.root).unwrap_or(p);
                 matcher.as_ref().is_none_or(|m| m.is_match(rel) || rel.file_name().is_some_and(|n| m.is_match(n)))
-            }))
+            },
+        ))
     }
 
     pub fn read_file(&self, path: &str, offset: Option<usize>, limit: Option<usize>) -> Result<String, String> {
@@ -154,9 +147,7 @@ impl Sandbox {
             return Err(format!("{path} is a folder; use list_files"));
         }
         let mut bytes = Vec::new();
-        std::fs::File::open(&p)
-            .and_then(|f| f.take(8 * 1024 * 1024).read_to_end(&mut bytes))
-            .map_err(|e| format!("{path}: {e}"))?;
+        std::fs::File::open(&p).and_then(|f| f.take(8 * 1024 * 1024).read_to_end(&mut bytes)).map_err(|e| format!("{path}: {e}"))?;
         if bytes.iter().take(8192).any(|&b| b == 0) {
             return Err(format!("{path} is a binary file"));
         }
@@ -364,11 +355,7 @@ pub(crate) mod tempdir {
 
     impl Dir {
         pub fn new(tag: &str) -> Self {
-            let p = std::env::temp_dir().join(format!(
-                "kishi-test-{tag}-{}-{}",
-                std::process::id(),
-                N.fetch_add(1, Ordering::SeqCst)
-            ));
+            let p = std::env::temp_dir().join(format!("kishi-test-{tag}-{}-{}", std::process::id(), N.fetch_add(1, Ordering::SeqCst)));
             let _ = std::fs::remove_dir_all(&p);
             std::fs::create_dir_all(&p).unwrap();
             Self(p)

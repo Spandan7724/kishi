@@ -7,9 +7,7 @@ use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
 use anyhow::{Result, bail};
-use kishi_agent::{
-    Agent, AgentCommand, AgentEvent, AskRequest, DoneReason, ModelRef, ProjectContext, ProjectHow, Registry, Selection, models,
-};
+use kishi_agent::{Agent, AgentCommand, AgentEvent, AskRequest, DoneReason, ModelRef, ProjectContext, ProjectHow, Registry, Selection, models};
 
 use crate::config::Config;
 
@@ -42,7 +40,8 @@ struct AskArgs {
     question: String,
 }
 
-const ASK_USAGE: &str = "usage: kishi ask [--selection TEXT] [--root DIR | --recent DIR] [--model PROVIDER/MODEL] [--effort LEVEL] [--script FILE] [QUESTION]";
+const ASK_USAGE: &str =
+    "usage: kishi ask [--selection TEXT] [--root DIR | --recent DIR] [--model PROVIDER/MODEL] [--effort LEVEL] [--script FILE] [QUESTION]";
 
 fn parse_ask(args: &[String]) -> Result<AskArgs> {
     let mut a = AskArgs { selection: None, root: None, recent: false, model: None, effort: None, script: None, question: String::new() };
@@ -86,9 +85,8 @@ pub fn ask(args: &[String]) -> Result<()> {
         bail!("no model chosen: pick one in settings (ctrl ,) or pass --model provider/model");
     };
     let model = ModelRef::parse(&model_str).ok_or_else(|| anyhow::anyhow!("--model must look like provider/model"))?;
-    let saved = if a.model.is_some() { None } else { config.effort.clone() }.filter(|e| {
-        models::model_efforts(&models::load_cache(), &model.provider, &model.model).is_none_or(|levels| levels.contains(e))
-    });
+    let saved = if a.model.is_some() { None } else { config.effort.clone() }
+        .filter(|e| models::model_efforts(&models::load_cache(), &model.provider, &model.model).is_none_or(|levels| levels.contains(e)));
     let effort = a.effort.clone().or(saved).filter(|e| e != "default");
     let project = match &a.root {
         Some(r) => Some(ProjectContext {
@@ -104,9 +102,12 @@ pub fn ask(args: &[String]) -> Result<()> {
 
     let (tx, rx) = std::sync::mpsc::channel::<AgentEvent>();
     let tx = Mutex::new(tx);
-    let agent = Agent::new(reg, Arc::new(move |e| {
-        let _ = tx.lock().unwrap().send(e);
-    }));
+    let agent = Agent::new(
+        reg,
+        Arc::new(move |e| {
+            let _ = tx.lock().unwrap().send(e);
+        }),
+    );
     agent.send(AgentCommand::Ask { session: 1, request: Box::new(AskRequest { model, effort, selection, project, question: a.question }) });
     let mut out = std::io::stdout();
     let mut ended_with_newline = true;
@@ -217,7 +218,8 @@ mod tests {
 
     #[test]
     fn ask_arguments() {
-        let args: Vec<String> = ["--selection", "args[2]", "--model", "inception/mercury-3", "how", "do", "I", "fix", "this?"].iter().map(|s| s.to_string()).collect();
+        let args: Vec<String> =
+            ["--selection", "args[2]", "--model", "inception/mercury-3", "how", "do", "I", "fix", "this?"].iter().map(|s| s.to_string()).collect();
         let a = parse_ask(&args).unwrap();
         assert_eq!(a.selection.as_deref(), Some("args[2]"));
         assert_eq!(a.model.as_deref(), Some("inception/mercury-3"));

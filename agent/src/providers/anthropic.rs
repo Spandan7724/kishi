@@ -62,11 +62,8 @@ pub fn body(req: &TurnRequest) -> Value {
         "messages": messages(req.history),
     });
     if !req.tools.is_empty() {
-        b["tools"] = req
-            .tools
-            .iter()
-            .map(|t| json!({"name": t.name, "description": t.description, "input_schema": t.schema, "strict": true}))
-            .collect();
+        b["tools"] =
+            req.tools.iter().map(|t| json!({"name": t.name, "description": t.description, "input_schema": t.schema, "strict": true})).collect();
     }
     if let Some(e) = req.effort {
         b["output_config"] = json!({"effort": e});
@@ -76,8 +73,15 @@ pub fn body(req: &TurnRequest) -> Value {
 
 enum Block {
     Text(String),
-    ToolUse { id: String, name: String, json: String },
-    Thinking { thinking: String, signature: String },
+    ToolUse {
+        id: String,
+        name: String,
+        json: String,
+    },
+    Thinking {
+        thinking: String,
+        signature: String,
+    },
     /// Any other block (e.g. `redacted_thinking`), kept as it started.
     Opaque(Value),
 }
@@ -191,11 +195,7 @@ impl StreamParser for Parser {
                     text.push_str(&t);
                 }
                 Block::ToolUse { id, name, json } => {
-                    let input: Value = if json.trim().is_empty() {
-                        json!({})
-                    } else {
-                        serde_json::from_str(&json).unwrap_or(json!({}))
-                    };
+                    let input: Value = if json.trim().is_empty() { json!({}) } else { serde_json::from_str(&json).unwrap_or(json!({})) };
                     native.push(json!({"type": "tool_use", "id": id, "name": name, "input": input}));
                     calls.push(ToolCall { id, name, arguments: if json.trim().is_empty() { "{}".into() } else { json } });
                 }
@@ -208,20 +208,13 @@ impl StreamParser for Parser {
         let stop = match self.stop_reason.as_deref() {
             Some("tool_use") => Stop::ToolUse,
             Some("max_tokens") | Some("model_context_window_exceeded") => Stop::MaxTokens,
-            Some("refusal") => Stop::Refusal(
-                self.stop_details
-                    .as_ref()
-                    .and_then(|d| d["category"].as_str().or(d["explanation"].as_str()))
-                    .unwrap_or("")
-                    .to_string(),
-            ),
+            Some("refusal") => {
+                Stop::Refusal(self.stop_details.as_ref().and_then(|d| d["category"].as_str().or(d["explanation"].as_str())).unwrap_or("").to_string())
+            }
             _ if !calls.is_empty() => Stop::ToolUse,
             _ => Stop::EndTurn,
         };
-        Ok(TurnOutput {
-            turn: AssistantTurn { text, tool_calls: calls, native: Some(Native::from_values(Format::Anthropic, &native)) },
-            stop,
-        })
+        Ok(TurnOutput { turn: AssistantTurn { text, tool_calls: calls, native: Some(Native::from_values(Format::Anthropic, &native)) }, stop })
     }
 }
 

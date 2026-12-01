@@ -66,9 +66,7 @@ pub fn capture() -> Capture {
         let (x, y) = v.split_once(',')?;
         Some((x.trim().parse().ok()?, y.trim().parse().ok()?))
     });
-    let pointer = forced
-        .or_else(|| cursor.as_ref().map(|c| (num(c, "x"), num(c, "y"))))
-        .unwrap_or((200., 200.));
+    let pointer = forced.or_else(|| cursor.as_ref().map(|c| (num(c, "x"), num(c, "y")))).unwrap_or((200., 200.));
 
     let window = window.join().ok().flatten().and_then(|w| {
         let address = w.get("address")?.as_str()?.to_string();
@@ -88,32 +86,17 @@ pub fn capture() -> Capture {
             let list = list.as_array()?.clone();
             let logical = |m: &Value| {
                 let scale = num(m, "scale").max(1.);
-                Monitor {
-                    x: num(m, "x"),
-                    y: num(m, "y"),
-                    width: num(m, "width") / scale,
-                    height: num(m, "height") / scale,
-                }
+                Monitor { x: num(m, "x"), y: num(m, "y"), width: num(m, "width") / scale, height: num(m, "height") / scale }
             };
             let (px, py) = pointer;
             list.iter()
                 .map(logical)
                 .find(|m| px >= m.x && px < m.x + m.width && py >= m.y && py < m.y + m.height)
-                .or_else(|| {
-                    list.iter()
-                        .find(|m| m.get("focused").and_then(Value::as_bool) == Some(true))
-                        .map(logical)
-                })
+                .or_else(|| list.iter().find(|m| m.get("focused").and_then(Value::as_bool) == Some(true)).map(logical))
         })
         .unwrap_or_default();
 
-    Capture {
-        selection: selection.join().ok().flatten(),
-        window,
-        pointer,
-        monitor,
-        project: None,
-    }
+    Capture { selection: selection.join().ok().flatten(), window, pointer, monitor, project: None }
 }
 
 fn active_address() -> Option<String> {
@@ -125,9 +108,9 @@ fn kishi_layer_up() -> bool {
     let Some(layers) = json("hyprctl", &["layers", "-j"]) else { return false };
     layers.as_object().is_some_and(|monitors| {
         monitors.values().any(|m| {
-            m["levels"].as_object().is_some_and(|levels| {
-                levels.values().any(|l| l.as_array().is_some_and(|a| a.iter().any(|s| s["namespace"] == "kishi")))
-            })
+            m["levels"]
+                .as_object()
+                .is_some_and(|levels| levels.values().any(|l| l.as_array().is_some_and(|a| a.iter().any(|s| s["namespace"] == "kishi"))))
         })
     })
 }
@@ -149,7 +132,8 @@ fn wait_until(limit: Duration, mut ok: impl FnMut() -> bool) -> bool {
 /// with a virtual Ctrl+V, exactly like a manual paste. Keys are only sent once the popup
 /// is gone and the source window is active again.
 pub fn paste_into(source: Option<&WindowInfo>, text: &str) -> anyhow::Result<()> {
-    let mut child = Command::new("wl-copy").stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().context("wl-copy isn't available")?;
+    let mut child =
+        Command::new("wl-copy").stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().context("wl-copy isn't available")?;
     child.stdin.take().context("wl-copy stdin")?.write_all(text.as_bytes())?;
     child.wait()?;
     let Some(source) = source else { bail!("no source window was captured; the text is on the clipboard") };
@@ -165,7 +149,8 @@ pub fn paste_into(source: Option<&WindowInfo>, text: &str) -> anyhow::Result<()>
     }
     // Give the compositor a moment to hand keyboard focus back to the window.
     thread::sleep(Duration::from_millis(40));
-    let status = Command::new("wtype").args(["-M", "ctrl", "v", "-m", "ctrl"]).status().context("wtype isn't available; the text is on the clipboard")?;
+    let status =
+        Command::new("wtype").args(["-M", "ctrl", "v", "-m", "ctrl"]).status().context("wtype isn't available; the text is on the clipboard")?;
     if !status.success() {
         bail!("wtype failed ({status})");
     }
@@ -227,11 +212,8 @@ pub fn parse_shortcut(s: &str) -> Option<(u32, String)> {
 
 /// The canonical text for a shortcut, as written to config and shown in settings.
 pub fn shortcut_text(mask: u32, key: &str) -> String {
-    let mut parts: Vec<String> = [("SUPER", 64), ("CTRL", 4), ("ALT", 8), ("SHIFT", 1)]
-        .iter()
-        .filter(|(_, v)| mask & v != 0)
-        .map(|(n, _)| n.to_string())
-        .collect();
+    let mut parts: Vec<String> =
+        [("SUPER", 64), ("CTRL", 4), ("ALT", 8), ("SHIFT", 1)].iter().filter(|(_, v)| mask & v != 0).map(|(n, _)| n.to_string()).collect();
     let mut k = key.to_string();
     if k.chars().count() == 1 {
         k = k.to_uppercase();

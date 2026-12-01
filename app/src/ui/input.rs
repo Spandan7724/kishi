@@ -4,19 +4,15 @@
 use std::ops::Range;
 
 use gpui::{
-    App, Bounds, ClipboardItem, Context, CursorStyle, ElementId, ElementInputHandler, Entity, EntityInputHandler, EventEmitter,
-    FocusHandle, Focusable, GlobalElementId, KeyBinding, LayoutId, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
-    PaintQuad, Pixels, Point, ShapedLine, SharedString, Style, TextRun, UTF16Selection, UnderlineStyle, Window, actions, div,
-    fill, point, prelude::*, px, relative, size,
+    App, Bounds, ClipboardItem, Context, CursorStyle, ElementId, ElementInputHandler, Entity, EntityInputHandler, EventEmitter, FocusHandle,
+    Focusable, GlobalElementId, KeyBinding, LayoutId, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PaintQuad, Pixels, Point,
+    ShapedLine, SharedString, Style, TextRun, UTF16Selection, UnderlineStyle, Window, actions, div, fill, point, prelude::*, px, relative, size,
 };
 use unicode_segmentation::UnicodeSegmentation;
 
 use super::theme::*;
 
-actions!(
-    kishi_input,
-    [Backspace, Delete, Left, Right, SelectLeft, SelectRight, SelectAll, Home, End, Paste, Cut, Copy, DeleteWordLeft]
-);
+actions!(kishi_input, [Backspace, Delete, Left, Right, SelectLeft, SelectRight, SelectAll, Home, End, Paste, Cut, Copy, DeleteWordLeft]);
 
 pub const CONTEXT: &str = "KishiInput";
 
@@ -201,10 +197,13 @@ impl TextInput {
 
     fn paste(&mut self, _: &Paste, window: &mut Window, cx: &mut Context<Self>) {
         let item = cx.read_from_clipboard();
-        crate::debug!("paste: clipboard {}", match &item {
-            None => "has nothing kishi can read".to_string(),
-            Some(i) => i.text().map_or("has no text".to_string(), |t| format!("has {} chars", t.chars().count())),
-        });
+        crate::debug!(
+            "paste: clipboard {}",
+            match &item {
+                None => "has nothing kishi can read".to_string(),
+                Some(i) => i.text().map_or("has no text".to_string(), |t| format!("has {} chars", t.chars().count())),
+            }
+        );
         if let Some(text) = item.and_then(|item| item.text()) {
             self.insert_pasted(&text, window, cx);
         }
@@ -376,11 +375,7 @@ impl EntityInputHandler for TextInput {
     }
 
     fn replace_text_in_range(&mut self, range_utf16: Option<Range<usize>>, new_text: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let range = range_utf16
-            .as_ref()
-            .map(|r| self.range_from_utf16(r))
-            .or(self.marked_range.clone())
-            .unwrap_or(self.selected_range.clone());
+        let range = range_utf16.as_ref().map(|r| self.range_from_utf16(r)).or(self.marked_range.clone()).unwrap_or(self.selected_range.clone());
         self.content = (self.content[0..range.start].to_owned() + new_text + &self.content[range.end..]).into();
         self.selected_range = range.start + new_text.len()..range.start + new_text.len();
         self.selection_reversed = false;
@@ -398,11 +393,7 @@ impl EntityInputHandler for TextInput {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let range = range_utf16
-            .as_ref()
-            .map(|r| self.range_from_utf16(r))
-            .or(self.marked_range.clone())
-            .unwrap_or(self.selected_range.clone());
+        let range = range_utf16.as_ref().map(|r| self.range_from_utf16(r)).or(self.marked_range.clone()).unwrap_or(self.selected_range.clone());
         self.content = (self.content[0..range.start].to_owned() + new_text + &self.content[range.end..]).into();
         self.marked_range = (!new_text.is_empty()).then(|| range.start..range.start + new_text.len());
         let insertion_start_utf16 = self.offset_to_utf16(range.start);
@@ -420,7 +411,13 @@ impl EntityInputHandler for TextInput {
         cx.notify();
     }
 
-    fn bounds_for_range(&mut self, range_utf16: Range<usize>, bounds: Bounds<Pixels>, _window: &mut Window, _cx: &mut Context<Self>) -> Option<Bounds<Pixels>> {
+    fn bounds_for_range(
+        &mut self,
+        range_utf16: Range<usize>,
+        bounds: Bounds<Pixels>,
+        _window: &mut Window,
+        _cx: &mut Context<Self>,
+    ) -> Option<Bounds<Pixels>> {
         let last_layout = self.last_layout.as_ref()?;
         let range = self.range_from_utf16(&range_utf16);
         let (start, end) = (self.display_offset(range.start), self.display_offset(range.end));
@@ -486,12 +483,10 @@ impl Element for TextElement {
         let selected_range = input.display_offset(input.selected_range.start)..input.display_offset(input.selected_range.end);
         let cursor = input.display_offset(input.cursor_offset());
         let style = window.text_style();
-        let (display_text, text_color) = if input.content.is_empty() {
-            (input.placeholder.clone(), text_3().into())
-        } else {
-            (input.display(), style.color)
-        };
-        let run = TextRun { len: display_text.len(), font: style.font(), color: text_color, background_color: None, underline: None, strikethrough: None };
+        let (display_text, text_color) =
+            if input.content.is_empty() { (input.placeholder.clone(), text_3().into()) } else { (input.display(), style.color) };
+        let run =
+            TextRun { len: display_text.len(), font: style.font(), color: text_color, background_color: None, underline: None, strikethrough: None };
         let runs = match input.marked_range.as_ref().filter(|_| !input.masked && !input.content.is_empty()) {
             Some(marked) => vec![
                 TextRun { len: marked.start, ..run.clone() },

@@ -76,10 +76,14 @@ impl Session {
                     tools: &tools,
                     session_key: &self.key,
                 };
-                provider.turn(&turn, &mut |t: &str| {
-                    streamed.push_str(t);
-                    emit(AgentEvent::Delta { session: id, text: t.to_string() });
-                }, cancel)
+                provider.turn(
+                    &turn,
+                    &mut |t: &str| {
+                        streamed.push_str(t);
+                        emit(AgentEvent::Delta { session: id, text: t.to_string() });
+                    },
+                    cancel,
+                )
             };
             let out = match result {
                 Ok(Some(out)) => out,

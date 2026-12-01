@@ -133,12 +133,14 @@ fn run_dev(selection: Option<String>) {
         }
         popup::open(cx, capture, None);
         // In dev mode the app ends when the popup closes (after a Replace has had time to run).
-        cx.spawn(async move |cx| loop {
-            cx.background_executor().timer(std::time::Duration::from_millis(100)).await;
-            if !ipc::POPUP_OPEN.load(std::sync::atomic::Ordering::SeqCst) {
-                cx.background_executor().timer(std::time::Duration::from_millis(1500)).await;
-                cx.update(|cx| cx.quit());
-                break;
+        cx.spawn(async move |cx| {
+            loop {
+                cx.background_executor().timer(std::time::Duration::from_millis(100)).await;
+                if !ipc::POPUP_OPEN.load(std::sync::atomic::Ordering::SeqCst) {
+                    cx.background_executor().timer(std::time::Duration::from_millis(1500)).await;
+                    cx.update(|cx| cx.quit());
+                    break;
+                }
             }
         })
         .detach();
@@ -205,7 +207,9 @@ fn main() {
             }
         }
         other => {
-            eprintln!("kishi: unknown command {other:?} (daemon | toggle | show | hide | quit | dev | ask | models | login | logout | autostart | uninstall)");
+            eprintln!(
+                "kishi: unknown command {other:?} (daemon | toggle | show | hide | quit | dev | ask | models | login | logout | autostart | uninstall)"
+            );
             std::process::exit(2);
         }
     }

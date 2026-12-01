@@ -93,7 +93,12 @@ mod tests {
     #[test]
     fn explain_message_with_project() {
         let sel = Selection { text: "let task = args[2];".into(), app_class: "dev.zed.Zed".into(), window_title: "todo — main.rs".into() };
-        let p = ProjectContext { root: PathBuf::from("/c/todo"), file: Some(PathBuf::from("/c/todo/src/main.rs")), line: Some(17), how: ProjectHow::TitleFile };
+        let p = ProjectContext {
+            root: PathBuf::from("/c/todo"),
+            file: Some(PathBuf::from("/c/todo/src/main.rs")),
+            line: Some(17),
+            how: ProjectHow::TitleFile,
+        };
         let m = user_message(Some(&sel), Some(&p), "");
         assert!(m.contains("App: dev.zed.Zed"));
         assert!(m.contains("Project: /c/todo (found by: title-file)"));
