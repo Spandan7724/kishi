@@ -1,9 +1,11 @@
 # Planning docs and notes (kept locally, not part of the project code)
 docs/
 
-# Experiments, prototypes and test harnesses
-research/
+# Prototypes
 demo/
+
+# Written by tests/eval/run.py on each run
+tests/eval/results.md
 
 # Build output and dependencies
 target/

@@ -1,0 +1,15 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>T|init</title>
+<textarea id="t" style="font:20px monospace;width:90%;height:120px">hello world</textarea>
+<script>
+const t = document.getElementById('t');
+t.focus();
+t.setSelectionRange(6, 11); // select "world"
+// Expose state through the window title so Hyprland can read it:
+// T|<value>|<selected text>|<textarea focused F/->|<page focused H/->
+setInterval(() => {
+  const sel = t.value.slice(t.selectionStart, t.selectionEnd);
+  document.title = `T|${t.value}|${sel}|${document.activeElement === t ? 'F' : '-'}|${document.hasFocus() ? 'H' : '-'}`;
+}, 100);
+</script>

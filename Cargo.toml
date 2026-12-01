@@ -1,5 +1,7 @@
 [workspace]
-members = ["app", "agent"]
+members = ["app", "agent", "tests/click-tool"]
+# Small sample projects the eval asks about; not part of the build.
+exclude = ["tests/eval/projects"]
 resolver = "3"
 
 [workspace.package]

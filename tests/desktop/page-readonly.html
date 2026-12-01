@@ -1,0 +1,8 @@
+<!doctype html><meta charset="utf-8"><title>R|init</title>
+<p id="p" style="font:20px sans-serif">hello world</p>
+<script>
+const p = document.getElementById('p');
+const r = document.createRange(); r.setStart(p.firstChild, 6); r.setEnd(p.firstChild, 11);
+getSelection().removeAllRanges(); getSelection().addRange(r);
+setInterval(() => { document.title = `R|${p.textContent}|${getSelection().toString()}`; }, 100);
+</script>
