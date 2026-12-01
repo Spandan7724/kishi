@@ -46,6 +46,18 @@ pub trait Session: Send + Sync {
     fn remove(&self) -> Result<Vec<String>>;
 }
 
+/// The binary the shortcut, launcher entry and login service run: the installed one when
+/// there is one, so test and build-folder copies never re-point them; otherwise the `kishi`
+/// next to the running binary (never `kishi-dev`).
+pub fn app_exe() -> std::path::PathBuf {
+    let home = std::env::var_os("HOME").map(std::path::PathBuf::from).unwrap_or_default();
+    let installed = home.join(".local/bin/kishi");
+    if installed.is_file() {
+        return installed;
+    }
+    std::env::current_exe().map(|p| p.with_file_name("kishi")).unwrap_or(installed)
+}
+
 pub fn desktop() -> &'static dyn Desktop {
     &hyprland::Hyprland
 }

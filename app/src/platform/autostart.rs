@@ -30,7 +30,7 @@ impl Session for Systemd {
     }
 
     fn write_launcher(&self) -> Result<()> {
-        write(&desktop_path(), &desktop_text(&exe()))
+        write(&desktop_path(), &desktop_text(&super::app_exe()))
     }
 
     fn remove(&self) -> Result<Vec<String>> {
@@ -63,15 +63,6 @@ fn service_path() -> PathBuf {
 
 fn desktop_path() -> PathBuf {
     xdg("XDG_DATA_HOME", ".local/share").join("applications/kishi.desktop")
-}
-
-/// The installed binary, or this one when running from a build folder.
-fn exe() -> PathBuf {
-    let installed = home().join(".local/bin/kishi");
-    match std::env::current_exe() {
-        Ok(p) if p.exists() => p,
-        _ => installed,
-    }
 }
 
 /// `ExecStart` path: `%h/...` when the binary lives in the home folder.
@@ -157,7 +148,7 @@ fn enable() -> Result<()> {
     if !session_target_active() {
         bail!("Start at login needs a session with graphical-session.target (e.g. Hyprland through uwsm)");
     }
-    write(&service_path(), &service_text(&exe()))?;
+    write(&service_path(), &service_text(&super::app_exe()))?;
     systemctl(&["daemon-reload"])?;
     systemctl(&["enable", SERVICE])?;
     Ok(())

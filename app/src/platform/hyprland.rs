@@ -345,8 +345,7 @@ fn unbind_all(binds: &[Bind]) {
 /// Apply the shortcut and blur to the running session. Returns `Err` with one line when
 /// the shortcut is taken or Hyprland can't be reached.
 fn apply(shortcut: &str, force_rule: bool) -> anyhow::Result<()> {
-    let exe = std::env::current_exe().context("finding kishi's own path")?;
-    let exe = exe.to_string_lossy().replace(" (deleted)", "");
+    let exe = super::app_exe().to_string_lossy().into_owned();
     if Shortcut::parse(shortcut).is_none() {
         bail!("{shortcut} isn't a shortcut Hyprland understands");
     }
