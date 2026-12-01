@@ -2,7 +2,7 @@
 //! Rendering and side effects live in the popup; this is the state.
 
 use kishi_agent::auth::keys::KeySource;
-use kishi_agent::models::ProviderModels;
+use kishi_agent::models::{self, ProviderModels};
 use kishi_agent::providers::{Auth, ProviderDef};
 
 use crate::config::Config;
@@ -301,11 +301,14 @@ impl Settings {
         self.select_first();
     }
 
-    /// `default` plus the levels the current model's provider accepts.
+    /// `default` plus the levels the current model accepts: its own list when the provider
+    /// gives one per model, otherwise the provider's.
     pub fn effort_choices(&self) -> Vec<String> {
-        let provider = self.config.model.as_deref().and_then(|m| m.split_once('/')).map(|(p, _)| p.to_string());
         let mut v = vec!["default".to_string()];
-        if let Some(p) = provider.and_then(|p| self.provider(&p)) {
+        let Some((provider, id)) = self.config.model.as_deref().and_then(|m| m.split_once('/')) else { return v };
+        if let Some(levels) = models::model_efforts(&self.lists, provider, id) {
+            v.extend(levels.iter().cloned());
+        } else if let Some(p) = self.provider(provider) {
             v.extend(p.efforts.iter().cloned());
         }
         v
@@ -401,7 +404,7 @@ mod tests {
         ProviderModels {
             provider: id.into(),
             name: name.into(),
-            models: models.iter().map(|m| ModelInfo { provider: id.into(), id: m.to_string(), name: None }).collect(),
+            models: models.iter().map(|m| ModelInfo { provider: id.into(), id: m.to_string(), name: None, efforts: None }).collect(),
             error: None,
         }
     }
@@ -460,6 +463,12 @@ mod tests {
         s.config.effort = Some("instant".into());
         s.choose("chatgpt", "gpt-6.1-sol");
         assert_eq!(s.config.effort, None, "instant isn't a ChatGPT level");
+
+        s.lists[1].models[0].efforts = Some(vec!["low".into(), "max".into()]);
+        assert_eq!(s.effort_choices(), vec!["default", "low", "max"], "the model's own levels win");
+        s.config.effort = Some("none".into());
+        s.choose("chatgpt", "gpt-6.1-sol");
+        assert_eq!(s.config.effort, None, "none is a ChatGPT level but not this model's");
     }
 
     #[test]

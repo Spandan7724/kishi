@@ -82,7 +82,10 @@ pub fn ask(args: &[String]) -> Result<()> {
         bail!("no model chosen: pick one in settings (ctrl ,) or pass --model provider/model");
     };
     let model = ModelRef::parse(&model_str).ok_or_else(|| anyhow::anyhow!("--model must look like provider/model"))?;
-    let effort = a.effort.clone().or(if a.model.is_some() { None } else { config.effort.clone() }).filter(|e| e != "default");
+    let saved = if a.model.is_some() { None } else { config.effort.clone() }.filter(|e| {
+        models::model_efforts(&models::load_cache(), &model.provider, &model.model).is_none_or(|levels| levels.contains(e))
+    });
+    let effort = a.effort.clone().or(saved).filter(|e| e != "default");
     let project = match &a.root {
         Some(r) => Some(ProjectContext {
             root: r.canonicalize()?,

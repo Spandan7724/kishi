@@ -200,9 +200,18 @@ impl Popup {
             self.open_settings(true, None, window, cx);
             return;
         };
+        // A level saved for another model would fail every ask; fall back to the default.
+        let effort = config.effort.filter(|e| e != "default").filter(|e| {
+            let ok = kishi_agent::models::model_efforts(&kishi_agent::models::load_cache(), &model.provider, &model.model)
+                .is_none_or(|levels| levels.contains(e));
+            if !ok {
+                crate::debug!("effort {e} isn't offered for {model}; sending the default");
+            }
+            ok
+        });
         let request = AskRequest {
             model,
-            effort: config.effort.filter(|e| e != "default"),
+            effort,
             selection: self.selection.clone(),
             project: self.attached_project().cloned(),
             question,
