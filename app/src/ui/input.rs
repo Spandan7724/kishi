@@ -215,12 +215,16 @@ impl TextInput {
         }
     }
 
-    /// Middle click pastes the primary selection, as elsewhere on Linux.
+    /// Middle click pastes the primary selection, as elsewhere on Linux. Other systems
+    /// have no primary selection.
     fn paste_primary(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        #[cfg(target_os = "linux")]
         if let Some(text) = cx.read_from_primary().and_then(|item| item.text()) {
             self.move_to(self.index_for_mouse_position(event.position), window, cx);
             self.insert_pasted(&text, window, cx);
         }
+        #[cfg(not(target_os = "linux"))]
+        let _ = (event, window, cx);
     }
 
     fn insert_pasted(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {

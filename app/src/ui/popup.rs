@@ -1,10 +1,12 @@
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
+#[cfg(target_os = "linux")]
+use gpui::layer_shell::*;
 use gpui::{
     App, Bounds, BoxShadow, Context, Entity, FocusHandle, Focusable, Font, FontWeight, KeyBinding, ScrollHandle, SharedString, Size, StyledText,
     Subscription, Task, TextRun, Window, WindowBackgroundAppearance, WindowBounds, WindowHandle, WindowKind, WindowOptions, actions, canvas, div,
-    hsla, layer_shell::*, point, prelude::*, px,
+    hsla, point, prelude::*, px,
 };
 use kishi_agent::{AgentCommand, AgentEvent, AskRequest, ModelRef, ProjectContext, Selection};
 
@@ -84,7 +86,15 @@ impl Popup {
         let session = cx.global_mut::<AppState>().next_session();
         let focus = cx.focus_handle();
         window.focus(&input.read(cx).focus_handle(cx), cx);
-        let subscriptions = vec![cx.subscribe_in(&input, window, |this, _, ev: &InputEvent, window, cx| this.on_input(*ev, window, cx))];
+        #[allow(unused_mut)]
+        let mut subscriptions = vec![cx.subscribe_in(&input, window, |this, _, ev: &InputEvent, window, cx| this.on_input(*ev, window, cx))];
+        // Outside Linux there is no click catcher: clicking elsewhere takes focus away.
+        #[cfg(not(target_os = "linux"))]
+        subscriptions.push(cx.observe_window_activation(window, |this, window, cx| {
+            if !window.is_window_active() {
+                this.close(window, cx);
+            }
+        }));
         let blink = cx.spawn_in(window, async move |this, cx| {
             loop {
                 cx.background_executor().timer(Duration::from_millis(530)).await;
@@ -309,6 +319,9 @@ impl Popup {
             return;
         }
         self.card_height = h;
+        // Outside Linux the window can't be moved, so it opens at full height and stays
+        // that size; the card sits at its top or bottom.
+        #[cfg(target_os = "linux")]
         window.resize(Size::new(px(CARD_WIDTH + 2. * SHADOW_PAD), px(h + 2. * SHADOW_PAD)));
         window.set_input_region(Some(&[card]));
     }
@@ -540,10 +553,12 @@ impl Render for Catcher {
     }
 }
 
+#[cfg(target_os = "linux")]
 fn catcher_options(capture: &Capture) -> WindowOptions {
     let m = capture.monitor;
     options(
         Size::new(px(m.width), px(m.height)),
+        point(px(0.), px(0.)),
         WindowKind::LayerShell(LayerShellOptions {
             namespace: "kishi-outside".into(),
             layer: Layer::Top,
@@ -555,6 +570,7 @@ fn catcher_options(capture: &Capture) -> WindowOptions {
     )
 }
 
+#[cfg(target_os = "linux")]
 fn layer_options(placement: &Placement, keyboard: KeyboardInteractivity) -> WindowKind {
     let (anchor, margin) = if placement.above {
         (Anchor::BOTTOM | Anchor::LEFT, (px(0.), px(0.), px((placement.edge - SHADOW_PAD).max(0.)), px((placement.left - SHADOW_PAD).max(0.))))
@@ -573,10 +589,28 @@ fn layer_options(placement: &Placement, keyboard: KeyboardInteractivity) -> Wind
     })
 }
 
-fn options(size: Size<gpui::Pixels>, kind: WindowKind) -> WindowOptions {
+/// Linux: an overlay layer sized to the first guess, resized to the card as it grows.
+#[cfg(target_os = "linux")]
+fn popup_options(_capture: &Capture, placement: &Placement, guess: f32) -> WindowOptions {
+    let size = Size::new(px(CARD_WIDTH + 2. * SHADOW_PAD), px(guess + 2. * SHADOW_PAD));
+    options(size, point(px(0.), px(0.)), layer_options(placement, KeyboardInteractivity::Exclusive))
+}
+
+/// Elsewhere: a floating window at the tallest the card may get here, placed by its
+/// top-left corner in screen coordinates.
+#[cfg(not(target_os = "linux"))]
+fn popup_options(capture: &Capture, placement: &Placement, _guess: f32) -> WindowOptions {
+    let m = capture.monitor;
+    let x = m.x + placement.left - SHADOW_PAD;
+    let y = if placement.above { m.y + m.height - placement.edge - placement.max_height - SHADOW_PAD } else { m.y + placement.edge - SHADOW_PAD };
+    let size = Size::new(px(CARD_WIDTH + 2. * SHADOW_PAD), px(placement.max_height + 2. * SHADOW_PAD));
+    options(size, point(px(x), px(y)), WindowKind::PopUp)
+}
+
+fn options(size: Size<gpui::Pixels>, origin: gpui::Point<gpui::Pixels>, kind: WindowKind) -> WindowOptions {
     WindowOptions {
         titlebar: None,
-        window_bounds: Some(WindowBounds::Windowed(Bounds { origin: point(px(0.), px(0.)), size })),
+        window_bounds: Some(WindowBounds::Windowed(Bounds { origin, size })),
         app_id: Some("kishi".into()),
         window_background: WindowBackgroundAppearance::Transparent,
         kind,
@@ -604,14 +638,15 @@ pub fn open_with(cx: &mut App, capture: Capture, received: Option<Instant>, star
     let placement = place(&capture);
     let class = capture.window.as_ref().map(|w| w.class.clone()).unwrap_or_default();
     let guess = initial_height(capture.selection.as_deref().map(|s| Quote::new(s, &class)).as_ref());
-    let size = Size::new(px(CARD_WIDTH + 2. * SHADOW_PAD), px(guess + 2. * SHADOW_PAD));
+    let popup_opts = popup_options(&capture, &placement, guess);
+    #[cfg(target_os = "linux")]
     let catcher_opts = catcher_options(&capture);
     let detect_input = (capture.window.clone(), capture.selection.clone());
     let config = Config::load();
     cx.global::<AppState>().registry.sync_custom(&config.providers);
     let first_run = config.model.is_none() && cx.global::<AppState>().registry.script().is_none();
     let handle = cx
-        .open_window(options(size, layer_options(&placement, KeyboardInteractivity::Exclusive)), |window, cx| {
+        .open_window(popup_opts, |window, cx| {
             cx.new(|cx| {
                 let mut p = Popup::new(capture, placement, window, cx);
                 if first_run || start_status.is_some() {
@@ -623,8 +658,8 @@ pub fn open_with(cx: &mut App, capture: Capture, received: Option<Instant>, star
         .map_err(|e| eprintln!("kishi: couldn't open the popup: {e:#}"))
         .ok()?;
     // The catcher comes second so it doesn't delay the popup's first frame.
-    let catcher = cx.open_window(catcher_opts, |_, cx| cx.new(|_| Catcher { popup: None })).ok();
-    if let Some(c) = catcher {
+    #[cfg(target_os = "linux")]
+    if let Ok(c) = cx.open_window(catcher_opts, |_, cx| cx.new(|_| Catcher { popup: None })) {
         let _ = c.update(cx, |c, _, _| c.popup = Some(handle));
         let _ = handle.update(cx, |p, _, _| p.catcher = Some(c));
     }
@@ -647,7 +682,12 @@ pub fn close(cx: &mut App, handle: WindowHandle<Popup>) {
 }
 
 /// Open and immediately destroy an invisible surface, so the first real popup doesn't pay
-/// for GPU and font setup (measured ~120-145 ms cold vs ~11 ms warm).
+/// for GPU and font setup (measured ~120-145 ms cold vs ~11 ms warm). Linux only: a
+/// floating window elsewhere could flash on screen.
+#[cfg(not(target_os = "linux"))]
+pub fn warm_up(_cx: &mut App) {}
+
+#[cfg(target_os = "linux")]
 pub fn warm_up(cx: &mut App) {
     struct Blank;
     impl Render for Blank {
@@ -657,7 +697,7 @@ pub fn warm_up(cx: &mut App) {
     }
     let placement = Placement { left: 0., edge: 0., above: false, max_height: 100. };
     let kind = layer_options(&placement, KeyboardInteractivity::None);
-    let Ok(handle) = cx.open_window(options(Size::new(px(1.), px(1.)), kind), |_, cx| cx.new(|_| Blank)) else {
+    let Ok(handle) = cx.open_window(options(Size::new(px(1.), px(1.)), point(px(0.), px(0.)), kind), |_, cx| cx.new(|_| Blank)) else {
         return;
     };
     handle
