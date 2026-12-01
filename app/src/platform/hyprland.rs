@@ -224,13 +224,13 @@ pub fn shortcut_text(mask: u32, key: &str) -> String {
     parts.join(" + ")
 }
 
-/// The bind calls the global Lua function `kishi_toggle`, which runs `kishi toggle`. Tests
+/// The bind calls the global Lua function `kishi_toggle`, which runs `kishi`. Tests
 /// call the same function with `hyprctl eval`, because Hyprland ignores binds for
 /// virtual-keyboard input, so a key press can't be simulated.
 pub fn lua_bind(shortcut: &str, exe: &str) -> String {
     format!(
         "kishi_toggle = function() hl.dispatch(hl.dsp.exec_cmd({})) end; hl.bind({}, kishi_toggle, {{ description = {} }})",
-        lua_str(&format!("{} toggle", shell_word(exe))),
+        lua_str(&shell_word(exe)),
         lua_str(shortcut),
         lua_str(BIND_DESCRIPTION)
     )
@@ -389,7 +389,7 @@ mod tests {
         let l = lua_bind("CTRL + Space", "/home/u/it's here/kishi");
         assert_eq!(
             l,
-            r#"kishi_toggle = function() hl.dispatch(hl.dsp.exec_cmd("'/home/u/it'\\''s here/kishi' toggle")) end; hl.bind("CTRL + Space", kishi_toggle, { description = "kishi" })"#
+            r#"kishi_toggle = function() hl.dispatch(hl.dsp.exec_cmd("'/home/u/it'\\''s here/kishi'")) end; hl.bind("CTRL + Space", kishi_toggle, { description = "kishi" })"#
         );
         assert_eq!(lua_unbind("CTRL + Space"), r#"hl.unbind("CTRL + Space")"#);
         assert!(lua_blur_rule(false).starts_with("if kishi_blur == nil"));

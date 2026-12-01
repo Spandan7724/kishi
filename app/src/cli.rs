@@ -1,9 +1,7 @@
-//! Headless commands for scripting, tests and troubleshooting: `ask`, `models`,
-//! `login chatgpt`, `logout chatgpt`.
+//! `kishi-dev ask` and `kishi-dev models`, for tests and the eval.
 
 use std::io::Write;
 use std::path::PathBuf;
-use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
 use anyhow::{Result, bail};
@@ -41,7 +39,7 @@ struct AskArgs {
 }
 
 const ASK_USAGE: &str =
-    "usage: kishi ask [--selection TEXT] [--root DIR | --recent DIR] [--model PROVIDER/MODEL] [--effort LEVEL] [--script FILE] [QUESTION]";
+    "usage: kishi-dev ask [--selection TEXT] [--root DIR | --recent DIR] [--model PROVIDER/MODEL] [--effort LEVEL] [--script FILE] [QUESTION]";
 
 fn parse_ask(args: &[String]) -> Result<AskArgs> {
     let mut a = AskArgs { selection: None, root: None, recent: false, model: None, effort: None, script: None, question: String::new() };
@@ -69,7 +67,7 @@ fn parse_ask(args: &[String]) -> Result<AskArgs> {
     Ok(a)
 }
 
-/// `kishi ask [--selection T] [--root DIR | --recent DIR] [--model P/M] [--effort E] [--script F] QUESTION`
+/// `kishi-dev ask [--selection T] [--root DIR | --recent DIR] [--model P/M] [--effort E] [--script F] QUESTION`
 ///
 /// `--recent` attaches the folder as a project the learner worked in a few minutes ago.
 ///
@@ -143,7 +141,7 @@ pub fn ask(args: &[String]) -> Result<()> {
     Ok(())
 }
 
-/// `kishi models [PROVIDER]`
+/// `kishi-dev models [PROVIDER]`
 pub fn models(args: &[String]) -> Result<()> {
     let config = Config::load();
     let reg = registry(&config, None);
@@ -182,34 +180,6 @@ pub fn open_url(url: &str) -> kishi_agent::Result<()> {
         .spawn()
         .map(|_| ())
         .map_err(|e| kishi_agent::Error::new(format!("couldn't open the browser: {e}")))
-}
-
-/// `kishi login chatgpt`
-pub fn login(args: &[String]) -> Result<()> {
-    if args.first().map(String::as_str) != Some("chatgpt") {
-        bail!("usage: kishi login chatgpt");
-    }
-    let reg = registry(&Config::load(), None);
-    let open = |url: &str| {
-        println!("If the browser doesn't open, visit:\n{url}");
-        open_url(url)
-    };
-    let account = reg.chatgpt().login(&open, &|line| println!("{line}"), &AtomicBool::new(false))?;
-    println!("Signed in to ChatGPT{}.", account.email.map(|e| format!(" as {e}")).unwrap_or_default());
-    Ok(())
-}
-
-/// `kishi logout chatgpt`
-pub fn logout(args: &[String]) -> Result<()> {
-    if args.first().map(String::as_str) != Some("chatgpt") {
-        bail!("usage: kishi logout chatgpt");
-    }
-    let reg = registry(&Config::load(), None);
-    match reg.chatgpt().logout()? {
-        Some(note) => println!("{note}"),
-        None => println!("Signed out of ChatGPT."),
-    }
-    Ok(())
 }
 
 #[cfg(test)]

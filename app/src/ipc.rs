@@ -1,4 +1,4 @@
-//! A Unix socket so the Hyprland keybind (`kishi toggle`) can reach the running app.
+//! A Unix socket so the Hyprland keybind (`kishi`) can reach the running app.
 
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::{UnixListener, UnixStream};

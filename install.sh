@@ -9,7 +9,7 @@ cargo build --release
 
 BIN="$HOME/.local/bin/kishi"
 # Stop a running kishi so the new binary takes over.
-if [ -x "$BIN" ]; then "$BIN" quit 2>/dev/null || true; fi
+pkill -x kishi 2>/dev/null || true
 install -Dm755 target/release/kishi "$BIN"
 
 APPS="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
@@ -19,7 +19,7 @@ cat > "$APPS/kishi.desktop" <<EOF
 Type=Application
 Name=kishi
 Comment=Ask about selected text
-Exec=$BIN toggle
+Exec=$BIN
 Terminal=false
 NoDisplay=false
 Categories=Development;Education;

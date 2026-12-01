@@ -73,7 +73,7 @@ pub fn desktop_text(exe: &Path) -> String {
          Type=Application\n\
          Name=kishi\n\
          Comment=Ask about selected text\n\
-         Exec={} toggle\n\
+         Exec={}\n\
          Terminal=false\n\
          NoDisplay=false\n\
          Categories=Development;Education;\n",
@@ -175,7 +175,7 @@ mod tests {
     fn desktop_file() {
         let t = desktop_text(Path::new("/home/u/.local/bin/kishi"));
         assert!(t.starts_with("[Desktop Entry]\nType=Application\nName=kishi\n"));
-        assert!(t.contains("Exec=/home/u/.local/bin/kishi toggle\n"));
+        assert!(t.contains("Exec=/home/u/.local/bin/kishi\n"));
         assert!(t.contains("NoDisplay=false"));
         assert!(!t.contains("Icon="), "no icon");
     }

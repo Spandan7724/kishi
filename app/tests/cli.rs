@@ -1,5 +1,6 @@
-//! The `kishi` binary end to end, without a desktop, credentials or the network: scripted
-//! answers, and a local mock server standing in for an OpenAI-compatible endpoint.
+//! kishi end to end, without a desktop, credentials or the network: the shipped binary
+//! refuses commands, and `kishi-dev` answers from scripts and from a local mock server
+//! standing in for an OpenAI-compatible endpoint.
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;
@@ -36,7 +37,11 @@ impl Home {
     }
 
     fn kishi(&self, args: &[&str]) -> Output {
-        let mut cmd = Command::new(env!("CARGO_BIN_EXE_kishi"));
+        self.run(env!("CARGO_BIN_EXE_kishi-dev"), args)
+    }
+
+    fn run(&self, exe: &str, args: &[&str]) -> Output {
+        let mut cmd = Command::new(exe);
         cmd.args(args).env("KISHI_HOME", &self.0).env("KISHI_NO_KEYRING", "1").env("KISHI_HTTP_BACKOFF_MS", "1");
         for (k, _) in std::env::vars() {
             if k.ends_with("_API_KEY") || k == "KISHI_SCRIPT" || k == "KISHI_DEBUG" {
@@ -128,6 +133,19 @@ impl Drop for MockServer {
     }
 }
 
+// ---------------------------------------------------------------- the shipped binary
+
+#[test]
+fn shipped_binary_has_no_command_line() {
+    let home = Home::new();
+    for args in [&["ask", "x"][..], &["models"], &["--help"], &["toggle"]] {
+        let out = home.run(env!("CARGO_BIN_EXE_kishi"), args);
+        assert_eq!(out.status.code(), Some(2), "{args:?}");
+        assert!(stderr(&out).starts_with("kishi has no command line."), "{args:?}: {}", stderr(&out));
+        assert!(stdout(&out).is_empty());
+    }
+}
+
 // ---------------------------------------------------------------- scripted answers
 
 #[test]
@@ -153,7 +171,7 @@ fn ask_error_is_one_line_and_fails() {
     let home = Home::new();
     let out = home.kishi(&["ask", "--script", &script("error.json"), "x"]);
     assert_eq!(out.status.code(), Some(1));
-    assert_eq!(stderr(&out).trim(), "kishi: Rate limited by Inception. Try again in a moment.");
+    assert_eq!(stderr(&out).trim(), "kishi-dev: Rate limited by Inception. Try again in a moment.");
 }
 
 // ---------------------------------------------------------------- arguments and setup
@@ -163,7 +181,7 @@ fn ask_help_and_unknown_options() {
     let home = Home::new();
     let help = home.kishi(&["ask", "--help"]);
     assert_eq!(help.status.code(), Some(1));
-    assert!(stderr(&help).contains("usage: kishi ask"), "{}", stderr(&help));
+    assert!(stderr(&help).contains("usage: kishi-dev ask"), "{}", stderr(&help));
     let bad = home.kishi(&["ask", "--bogus", "x"]);
     assert!(stderr(&bad).contains("unknown option --bogus"), "{}", stderr(&bad));
 }
