@@ -131,7 +131,23 @@ impl Popup {
     fn on_input(&mut self, ev: InputEvent, window: &mut Window, cx: &mut Context<Self>) {
         if self.settings.is_some() {
             self.settings_input(ev, window, cx);
+        } else if ev == InputEvent::BackspaceEmpty {
+            self.drop_quote(cx);
         }
+    }
+
+    /// Backspace in the empty input before anything is asked: this popup isn't about the
+    /// selected text after all. It isn't offered again until something new is highlighted.
+    fn drop_quote(&mut self, cx: &mut Context<Self>) {
+        if self.quote.is_none() || self.thread.answered() {
+            return;
+        }
+        self.quote = None;
+        self.selection = None;
+        crate::platform::selection::used();
+        self.input.update(cx, |i, cx| i.set_placeholder("Ask anything", cx));
+        crate::debug!("quote dropped");
+        cx.notify();
     }
 
     /// Find the project in the background; the popup is already on screen.

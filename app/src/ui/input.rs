@@ -35,12 +35,14 @@ pub fn bind_keys(cx: &mut App) {
     ]);
 }
 
-/// Emitted instead of moving the cursor when the input drives a list (settings).
+/// What the input reports to the popup.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum InputEvent {
     Changed,
     Left,
     Right,
+    /// Backspace with nothing typed.
+    BackspaceEmpty,
 }
 
 pub struct TextInput {
@@ -144,6 +146,10 @@ impl TextInput {
     }
 
     fn backspace(&mut self, _: &Backspace, window: &mut Window, cx: &mut Context<Self>) {
+        if self.content.is_empty() {
+            cx.emit(InputEvent::BackspaceEmpty);
+            return;
+        }
         if self.selected_range.is_empty() {
             let prev = self.previous_boundary(self.cursor_offset());
             if self.cursor_offset() == prev {
