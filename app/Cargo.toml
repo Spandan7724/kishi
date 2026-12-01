@@ -1,0 +1,19 @@
+[package]
+name = "kishi"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+# GPUI from Zed's repository at a pinned commit: crates.io gpui has no layer-shell
+# support, and gpui_platform isn't published.
+gpui = { git = "https://github.com/zed-industries/zed", rev = "7ac54b354902618be46dccf90c06edffdf0b87dd", default-features = false, features = ["wayland", "font-kit"] }
+gpui_platform = { git = "https://github.com/zed-industries/zed", rev = "7ac54b354902618be46dccf90c06edffdf0b87dd", default-features = false, features = ["wayland", "font-kit"] }
+futures = "0.3"
+serde_json = "1"
+anyhow = "1"
+kishi-agent = { path = "../agent" }
+serde = { version = "1", features = ["derive"] }
+toml = "1"
+unicode-segmentation = "1"
+ignore = "0.4"
