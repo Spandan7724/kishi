@@ -42,6 +42,8 @@ struct AskArgs {
     question: String,
 }
 
+const ASK_USAGE: &str = "usage: kishi ask [--selection TEXT] [--root DIR | --recent DIR] [--model PROVIDER/MODEL] [--effort LEVEL] [--script FILE] [QUESTION]";
+
 fn parse_ask(args: &[String]) -> Result<AskArgs> {
     let mut a = AskArgs { selection: None, root: None, recent: false, model: None, effort: None, script: None, question: String::new() };
     let mut rest = Vec::new();
@@ -59,6 +61,8 @@ fn parse_ask(args: &[String]) -> Result<AskArgs> {
             "--effort" => a.effort = Some(value("--effort")?),
             "--script" => a.script = Some(PathBuf::from(value("--script")?)),
             "--" => rest.extend(it.by_ref().cloned()),
+            "-h" | "--help" => bail!("{ASK_USAGE}"),
+            flag if flag.starts_with("--") => bail!("unknown option {flag}\n{ASK_USAGE}"),
             _ => rest.push(arg.clone()),
         }
     }
