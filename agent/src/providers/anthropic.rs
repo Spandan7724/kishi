@@ -236,6 +236,7 @@ pub fn parse_models_page(provider: &str, v: &Value) -> (Vec<ModelInfo>, Option<S
                         provider: provider.into(),
                         id: m["id"].as_str()?.into(),
                         name: m["display_name"].as_str().map(str::to_string),
+                        efforts: None,
                     })
                 })
                 .collect()

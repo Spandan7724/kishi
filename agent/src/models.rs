@@ -30,7 +30,7 @@ pub fn list_provider(registry: &Registry, def: &ProviderDef) -> ProviderModels {
     };
     let error = if models.is_empty() && !def.models.is_empty() { None } else { error };
     if models.is_empty() {
-        models = def.models.iter().map(|id| ModelInfo { provider: def.id.clone(), id: id.clone(), name: None }).collect();
+        models = def.models.iter().map(|id| ModelInfo { provider: def.id.clone(), id: id.clone(), name: None, efforts: None }).collect();
     }
     sort(&mut models);
     ProviderModels { provider: def.id.clone(), name: def.name.clone(), models, error }
@@ -77,6 +77,12 @@ fn cache_path() -> std::path::PathBuf {
     crate::paths::cache_dir().join("models.json")
 }
 
+/// The levels a listed model accepts, when its provider says per model.
+pub fn model_efforts<'a>(lists: &'a [ProviderModels], provider: &str, id: &str) -> Option<&'a [String]> {
+    let list = lists.iter().find(|l| l.provider == provider)?;
+    list.models.iter().find(|m| m.id == id)?.efforts.as_deref()
+}
+
 pub fn load_cache() -> Vec<ProviderModels> {
     std::fs::read_to_string(cache_path()).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
 }
@@ -98,7 +104,7 @@ mod tests {
     #[test]
     fn merged_is_grouped_and_cache_round_trips() {
         crate::testutil::isolate();
-        let m = |p: &str, id: &str| ModelInfo { provider: p.into(), id: id.into(), name: None };
+        let m = |p: &str, id: &str| ModelInfo { provider: p.into(), id: id.into(), name: None, efforts: None };
         let lists = vec![
             ProviderModels { provider: "z".into(), name: "Zed".into(), models: vec![m("z", "a")], error: None },
             ProviderModels { provider: "a".into(), name: "Alpha".into(), models: vec![m("a", "b"), m("a", "c")], error: None },

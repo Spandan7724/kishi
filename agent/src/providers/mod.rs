@@ -32,6 +32,9 @@ pub struct ModelInfo {
     /// A display name, when the provider gives one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
+    /// Reasoning levels this model accepts, when the provider lists them per model.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub efforts: Option<Vec<String>>,
 }
 
 pub enum Flow {
@@ -280,16 +283,29 @@ pub fn run_stream(
     parser.finish().map(Some)
 }
 
+/// `supported_reasoning_levels`, keeping only levels the Responses API takes (not Codex's `ultra`).
+fn chatgpt_efforts(m: &serde_json::Value) -> Option<Vec<String>> {
+    let levels = m["supported_reasoning_levels"].as_array()?;
+    Some(
+        levels
+            .iter()
+            .filter_map(|l| l["effort"].as_str())
+            .filter(|e| openai_responses::EFFORTS.contains(e))
+            .map(str::to_string)
+            .collect(),
+    )
+}
+
 /// Parse an OpenAI-style model list (`data[]`, or ChatGPT's `models[]`).
 pub fn parse_models(provider: &str, filter: ModelFilter, v: &serde_json::Value) -> Vec<ModelInfo> {
-    let mk = |id: &str, name: Option<&str>| ModelInfo { provider: provider.into(), id: id.into(), name: name.map(str::to_string) };
+    let mk = |id: &str, name: Option<&str>| ModelInfo { provider: provider.into(), id: id.into(), name: name.map(str::to_string), efforts: None };
     if filter == ModelFilter::ChatGptList {
         return v["models"]
             .as_array()
             .map(|a| {
                 a.iter()
                     .filter(|m| m["visibility"].as_str() == Some("list"))
-                    .filter_map(|m| Some(mk(m["slug"].as_str()?, m["display_name"].as_str())))
+                    .filter_map(|m| Some(ModelInfo { efforts: chatgpt_efforts(m), ..mk(m["slug"].as_str()?, m["display_name"].as_str()) }))
                     .collect()
             })
             .unwrap_or_default();

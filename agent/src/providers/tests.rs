@@ -307,6 +307,11 @@ fn model_list_filters() {
     let gpt = json!({"models": [{"slug": "gpt-6.1-sol", "display_name": "GPT-6.1 Sol", "visibility": "list"}, {"slug": "hidden", "visibility": "hide"}]});
     let m = parse_models("chatgpt", ModelFilter::ChatGptList, &gpt);
     assert_eq!((m.len(), m[0].id.as_str(), m[0].name.as_deref()), (1, "gpt-6.1-sol", Some("GPT-6.1 Sol")));
+    assert_eq!(m[0].efforts, None);
+    let levels = json!({"models": [{"slug": "gpt-6-luna", "visibility": "list", "supported_reasoning_levels":
+        [{"effort": "low"}, {"effort": "max"}, {"effort": "ultra", "description": "Maximum reasoning with automatic task delegation"}]}]});
+    let m = parse_models("chatgpt", ModelFilter::ChatGptList, &levels);
+    assert_eq!(m[0].efforts.as_deref(), Some(&["low".to_string(), "max".to_string()][..]), "ultra is Codex's, not an API level");
     let g = json!({"data": [{"id": "models/gemini-4-argon"}]});
     assert_eq!(parse_models("google", ModelFilter::StripModelsPrefix, &g)[0].id, "gemini-4-argon");
     let oa = json!({"data": [{"id": "gpt-6"}, {"id": "text-embedding-3-small"}, {"id": "tts-1"}]});

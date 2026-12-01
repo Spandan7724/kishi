@@ -115,6 +115,6 @@ impl Provider for Scripted {
     }
 
     fn list_models(&self) -> Result<Vec<ModelInfo>> {
-        Ok(vec![ModelInfo { provider: "scripted".into(), id: "script".into(), name: Some("Scripted".into()) }])
+        Ok(vec![ModelInfo { provider: "scripted".into(), id: "script".into(), name: Some("Scripted".into()), efforts: None }])
     }
 }
