@@ -1,13 +1,12 @@
 # kishi
 
-A small popup for people learning to code. Highlight text anywhere on your desktop (a
+A small popup for asking questions about text. Highlight text anywhere on your desktop (a
 line of your code, a compiler error, a sentence in the docs), press **Ctrl+Space**, and
 ask about it, or press **Enter** to have it explained. kishi explains and asks you
 questions back; it gives a fix only when you ask for one, and then **Ctrl+Enter** pastes
 it over your selection. **Esc** closes it and nothing is left behind.
 
-kishi is one native Rust binary: a GPUI popup and its own agent (no SDKs, no Node, no
-background services). Nothing runs between popups.
+kishi is one native Rust binary
 
 ## Requirements
 
@@ -59,13 +58,13 @@ it. Hyprland doesn't tell left and right Ctrl apart.
 
 ## Using it
 
-| Key | In the popup |
-|---|---|
-| `Enter` | ask, or explain the selection when nothing is typed |
-| `Ctrl+Enter` | replace the selection with the proposed fix (shown only when there is one) |
-| `Esc`, or click outside | close |
-| `Ctrl+,` | settings |
-| `Ctrl+D` | detach the project (when one is shown at the right of the input) |
+| Key                     | In the popup                                                               |
+| ----------------------- | -------------------------------------------------------------------------- |
+| `Enter`                 | ask, or explain the selection when nothing is typed                        |
+| `Ctrl+Enter`            | replace the selection with the proposed fix (shown only when there is one) |
+| `Esc`, or click outside | close                                                                      |
+| `Ctrl+,`                | settings                                                                   |
+| `Ctrl+D`                | detach the project (when one is shown at the right of the input)           |
 
 **Replace** behaves exactly like a manual paste: the fix goes to the clipboard, focus
 returns to your window, and kishi sends Ctrl+V. Editable fields get it, read-only places
@@ -82,36 +81,26 @@ connected to your code.
 Choose the model in settings (`Ctrl+,`): type to filter, `↑`/`↓` and `Enter` to choose,
 `←`/`→` for the reasoning level.
 
-| Provider | How to connect |
-|---|---|
-| ChatGPT plan (Go, Plus, Pro, Business) | `ChatGPT plan · sign in` in settings opens the browser. Uses OpenAI's official "Sign in with ChatGPT" for open-source apps; this is a **preview**, and plan limits apply |
-| Anthropic, OpenAI, Gemini, Inception, OpenCode Go | `<Provider> · add key` in settings, then paste the key |
-| OpenRouter, Groq, DeepSeek, Mistral, Cerebras, Moonshot AI | the same |
-| Ollama, LM Studio | nothing; they appear when they're running |
-| **Any OpenAI-compatible endpoint** | `Add OpenAI-compatible endpoint` in settings: a name, the base URL (e.g. `https://api.groq.com/openai/v1`) and a key (empty for local servers). kishi lists its models; if it can't, type a model id |
+| Provider                                                   | How to connect                                                                                                                                                                                       |
+| ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ChatGPT plan (Go, Plus, Pro, Business)                     | `ChatGPT plan · sign in` in settings opens the browser. Uses OpenAI's official "Sign in with ChatGPT" for open-source apps; this is a **preview**, and plan limits apply                             |
+| Anthropic, OpenAI, Gemini, Inception, OpenCode Go          | `<Provider> · add key` in settings, then paste the key                                                                                                                                               |
+| OpenRouter, Groq, DeepSeek, Mistral, Cerebras, Moonshot AI | the same                                                                                                                                                                                             |
+| Ollama, LM Studio                                          | nothing; they appear when they're running                                                                                                                                                            |
+| **Any OpenAI-compatible endpoint**                         | `Add OpenAI-compatible endpoint` in settings: a name, the base URL (e.g. `https://api.groq.com/openai/v1`) and a key (empty for local servers). kishi lists its models; if it can't, type a model id |
 
 Keys are resolved in this order: the keyring (keys pasted in settings), then
 `api_key_cmd` in the config, then the provider's environment variable (for example
 `INCEPTION_API_KEY`). A daemon started at login only sees your session's environment,
 so prefer the keyring.
 
-**Inception's API shuts down on 2026-12-28.**
-
-## Privacy
-
-Nothing leaves your machine until you press Enter. Then kishi sends the selection, the
-app name and window title, your question and, when a project is attached, the files the
-agent chooses to read, to **the provider of the model you chose**, and nowhere else. A
-conversation lives in memory and is discarded when the popup closes. The ChatGPT plan is
-called with `store: false`, so nothing is kept there either.
-
 ## Files
 
-| What | Where |
-|---|---|
-| Settings (no secrets) | `~/.config/kishi/config.toml` |
+| What                     | Where                                                                 |
+| ------------------------ | --------------------------------------------------------------------- |
+| Settings (no secrets)    | `~/.config/kishi/config.toml`                                         |
 | Keys and ChatGPT sign-in | system keyring (fallback `~/.local/share/kishi/auth.json`, mode 0600) |
-| Model list cache | `~/.cache/kishi/models.json` |
+| Model list cache         | `~/.cache/kishi/models.json`                                          |
 
 ## Troubleshooting
 
