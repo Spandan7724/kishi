@@ -147,6 +147,17 @@ fn matches(filter: &str, hay: &[&str]) -> bool {
 }
 
 /// The labels for a shortcut as shown in settings: `CTRL + Space` → `ctrl space`.
+/// Whether highlighted text is probably an API key: one token of 20+ printable ASCII
+/// characters with letters and digits, and not a URL.
+pub fn looks_like_key(text: &str) -> bool {
+    let t = text.trim();
+    (20..=512).contains(&t.len())
+        && t.chars().all(|c| c.is_ascii_graphic())
+        && t.chars().any(|c| c.is_ascii_digit())
+        && t.chars().any(|c| c.is_ascii_alphabetic())
+        && !t.contains("://")
+}
+
 pub fn shortcut_label(s: &str) -> String {
     s.split('+').map(|p| p.trim().to_lowercase()).filter(|p| !p.is_empty()).collect::<Vec<_>>().join(" ")
 }
@@ -468,5 +479,15 @@ mod tests {
         assert_eq!(hypr_key("f5").as_deref(), Some("F5"));
         assert_eq!(hypr_key("shift"), None);
         assert_eq!(shortcut_label("CTRL + Space"), "ctrl space");
+    }
+
+    #[test]
+    fn key_like_selections() {
+        assert!(looks_like_key("sk_8f2a9c0d4e1b7a6f3c2d9e8b7a6f5c4d"));
+        assert!(looks_like_key("  sk-ant-api03-AbCdEf0123456789xyz\n"));
+        assert!(!looks_like_key("let task = args[2];"));
+        assert!(!looks_like_key("short_k3y"));
+        assert!(!looks_like_key("https://api.inceptionlabs.ai/v1"));
+        assert!(!looks_like_key("some_long_identifier_without_digits"));
     }
 }

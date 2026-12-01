@@ -13,7 +13,7 @@ use crate::agent_bridge::AppState;
 use crate::config::Config;
 use crate::platform::{autostart, hyprland};
 use crate::ui::input::InputEvent;
-use crate::ui::settings::{Action, EndpointDraft, EndpointStep, ProviderInfo, Row, Settings, Stage, hypr_key, shortcut_label};
+use crate::ui::settings::{Action, EndpointDraft, EndpointStep, ProviderInfo, Row, Settings, Stage, hypr_key, looks_like_key, shortcut_label};
 use crate::ui::theme::*;
 
 fn provider_infos(reg: &Registry) -> Vec<ProviderInfo> {
@@ -108,6 +108,15 @@ impl Popup {
         }
         self.sync_input(window, cx);
         cx.notify();
+    }
+
+    /// A key highlighted before the popup opened goes straight into the key field.
+    fn prefill_key_from_selection(&mut self, name: &str, cx: &mut Context<Self>) {
+        let Some(key) = self.selection.as_ref().map(|s| s.text.trim()).filter(|t| looks_like_key(t)).map(str::to_string) else {
+            return;
+        };
+        self.input.update(cx, |i, cx| i.set_text(&key, cx));
+        self.status(format!("{name} API key · from the selected text"));
     }
 
     fn status(&mut self, line: impl Into<String>) {
@@ -306,7 +315,10 @@ impl Popup {
                     self.set_stage(stage, window, cx);
                 }
             }
-            Row::AddKey { provider, name } => self.set_stage(Stage::KeyEntry { provider, name }, window, cx),
+            Row::AddKey { provider, name } => {
+                self.set_stage(Stage::KeyEntry { provider, name: name.clone() }, window, cx);
+                self.prefill_key_from_selection(&name, cx);
+            }
             Row::SignIn => self.sign_in(window, cx),
             Row::AddEndpoint => {
                 self.set_stage(Stage::Endpoint { step: EndpointStep::Name, draft: EndpointDraft::default() }, window, cx)
