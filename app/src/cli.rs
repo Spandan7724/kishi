@@ -159,6 +159,7 @@ pub fn models(args: &[String]) -> Result<()> {
     }
     for p in lists {
         match &p.error {
+            Some(e) if !p.models.is_empty() => println!("# {} ({}): {e}; showing the cached list", p.name, p.provider),
             Some(e) => println!("# {} ({}): {e}", p.name, p.provider),
             None => println!("# {} ({}): {} models", p.name, p.provider, p.models.len()),
         }

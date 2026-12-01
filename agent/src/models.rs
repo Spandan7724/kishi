@@ -52,6 +52,7 @@ pub fn list_all(registry: &Registry, only: Option<&str>) -> Vec<ProviderModels> 
         handles.into_iter().map(|h| h.join().expect("listing thread")).collect()
     });
     out.sort_by_key(|p| p.name.to_lowercase());
+    keep_cached_on_failure(&mut out, &load_cache());
     if only.is_none() {
         save_cache(&out);
     } else {
@@ -64,6 +65,16 @@ pub fn list_all(registry: &Registry, only: Option<&str>) -> Vec<ProviderModels> 
         save_cache(&cached);
     }
     out
+}
+
+/// A provider that couldn't be listed keeps its last good models (offline, rate limits,
+/// a slow server); the error stays so callers can say the list may be stale.
+fn keep_cached_on_failure(fresh: &mut [ProviderModels], cached: &[ProviderModels]) {
+    for p in fresh.iter_mut().filter(|p| p.error.is_some() && p.models.is_empty()) {
+        if let Some(c) = cached.iter().find(|c| c.provider == p.provider) {
+            p.models = c.models.clone();
+        }
+    }
 }
 
 /// All models in one list, grouped by provider name.
@@ -114,5 +125,18 @@ mod tests {
         assert_eq!(ids, vec!["a/b", "a/c", "z/a"]);
         save_cache(&lists);
         assert_eq!(load_cache(), lists);
+    }
+
+    #[test]
+    fn failed_listing_keeps_the_cached_models() {
+        let m = |p: &str, id: &str| ModelInfo { provider: p.into(), id: id.into(), name: None, efforts: None };
+        let cached = vec![ProviderModels { provider: "a".into(), name: "A".into(), models: vec![m("a", "x")], error: None }];
+        let mut fresh = vec![
+            ProviderModels { provider: "a".into(), name: "A".into(), models: vec![], error: Some("offline".into()) },
+            ProviderModels { provider: "b".into(), name: "B".into(), models: vec![], error: Some("offline".into()) },
+        ];
+        keep_cached_on_failure(&mut fresh, &cached);
+        assert_eq!((fresh[0].models.len(), fresh[0].error.as_deref()), (1, Some("offline")));
+        assert!(fresh[1].models.is_empty());
     }
 }
