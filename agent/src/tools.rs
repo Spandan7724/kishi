@@ -281,9 +281,12 @@ mod tests {
         assert!(sb.resolve("/etc/hostname").is_err());
         let outside = tempdir::Dir::new("outside");
         std::fs::write(outside.path().join("secret"), "s").unwrap();
-        std::os::unix::fs::symlink(outside.path().join("secret"), d.path().join("link")).unwrap();
-        assert!(sb.resolve("link").unwrap_err().contains("outside"));
-        assert!(sb.read_file("link", None, None).is_err());
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(outside.path().join("secret"), d.path().join("link")).unwrap();
+            assert!(sb.resolve("link").unwrap_err().contains("outside"));
+            assert!(sb.read_file("link", None, None).is_err());
+        }
         let inside = d.path().join("src/main.rs");
         assert!(sb.resolve(inside.to_str().unwrap()).is_ok());
     }

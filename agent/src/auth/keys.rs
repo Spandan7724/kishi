@@ -4,6 +4,7 @@
 
 use std::collections::BTreeMap;
 use std::io::Write;
+#[cfg(unix)]
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::PathBuf;
 use std::process::Command;
@@ -57,9 +58,15 @@ impl SystemStore {
             return Ok(());
         }
         let tmp = self.file.with_extension("json.tmp");
-        let mut f = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&tmp)?;
+        // Owner-only on Unix; on Windows the user's profile folder is already private.
+        let mut options = std::fs::OpenOptions::new();
+        options.write(true).create(true).truncate(true);
+        #[cfg(unix)]
+        options.mode(0o600);
+        let mut f = options.open(&tmp)?;
         f.write_all(serde_json::to_string_pretty(map)?.as_bytes())?;
         f.sync_all()?;
+        #[cfg(unix)]
         std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600))?;
         std::fs::rename(&tmp, &self.file)?;
         Ok(())
@@ -210,8 +217,8 @@ mod tests {
         // Force the file path (no keyring in this test).
         unsafe { std::env::set_var("KISHI_NO_KEYRING", "1") };
         s.set("key:t", "secret").unwrap();
-        let mode = std::fs::metadata(dir.path().join("auth.json")).unwrap().permissions().mode() & 0o777;
-        assert_eq!(mode, 0o600);
+        #[cfg(unix)]
+        assert_eq!(std::fs::metadata(dir.path().join("auth.json")).unwrap().permissions().mode() & 0o777, 0o600);
         assert_eq!(s.get("key:t").as_deref(), Some("secret"));
         s.delete("key:t").unwrap();
         assert_eq!(s.get("key:t"), None);

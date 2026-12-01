@@ -230,22 +230,65 @@ pub mod paths {
     use std::path::PathBuf;
 
     fn home() -> PathBuf {
-        std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/tmp"))
+        std::env::home_dir().unwrap_or_else(std::env::temp_dir)
     }
-    fn xdg(var: &str, fallback: &str, sub: &str) -> PathBuf {
-        if let Some(h) = std::env::var_os("KISHI_HOME") {
-            return PathBuf::from(h).join(sub);
+
+    /// `KISHI_HOME/sub` when set, else the platform's folder for this kind of file.
+    fn dir(sub: &str, platform: impl FnOnce() -> PathBuf) -> PathBuf {
+        match std::env::var_os("KISHI_HOME") {
+            Some(h) => PathBuf::from(h).join(sub),
+            None => platform(),
         }
+    }
+
+    /// An absolute path from `var`, or `fallback` under the home folder.
+    #[cfg(not(any(target_os = "macos", windows)))]
+    fn xdg(var: &str, fallback: &str) -> PathBuf {
         std::env::var_os(var).map(PathBuf::from).filter(|p| p.is_absolute()).unwrap_or_else(|| home().join(fallback)).join("kishi")
     }
+
+    #[cfg(windows)]
+    fn known(var: &str, fallback: &str) -> PathBuf {
+        std::env::var_os(var).map(PathBuf::from).filter(|p| p.is_absolute()).unwrap_or_else(|| home().join(fallback)).join("kishi")
+    }
+
+    /// Linux and BSD: `~/.config/kishi`. macOS: `~/Library/Application Support/kishi`.
+    /// Windows: `%APPDATA%\kishi`.
     pub fn config_dir() -> PathBuf {
-        xdg("XDG_CONFIG_HOME", ".config", "config")
+        dir("config", || {
+            #[cfg(target_os = "macos")]
+            return home().join("Library/Application Support/kishi");
+            #[cfg(windows)]
+            return known("APPDATA", "AppData\\Roaming");
+            #[cfg(not(any(target_os = "macos", windows)))]
+            return xdg("XDG_CONFIG_HOME", ".config");
+        })
     }
+
+    /// Linux and BSD: `~/.local/share/kishi`. macOS: `~/Library/Application Support/kishi`.
+    /// Windows: `%LOCALAPPDATA%\kishi`.
     pub fn data_dir() -> PathBuf {
-        xdg("XDG_DATA_HOME", ".local/share", "data")
+        dir("data", || {
+            #[cfg(target_os = "macos")]
+            return home().join("Library/Application Support/kishi");
+            #[cfg(windows)]
+            return known("LOCALAPPDATA", "AppData\\Local");
+            #[cfg(not(any(target_os = "macos", windows)))]
+            return xdg("XDG_DATA_HOME", ".local/share");
+        })
     }
+
+    /// Linux and BSD: `~/.cache/kishi`. macOS: `~/Library/Caches/kishi`.
+    /// Windows: `%LOCALAPPDATA%\kishi\cache`.
     pub fn cache_dir() -> PathBuf {
-        xdg("XDG_CACHE_HOME", ".cache", "cache")
+        dir("cache", || {
+            #[cfg(target_os = "macos")]
+            return home().join("Library/Caches/kishi");
+            #[cfg(windows)]
+            return known("LOCALAPPDATA", "AppData\\Local").join("cache");
+            #[cfg(not(any(target_os = "macos", windows)))]
+            return xdg("XDG_CACHE_HOME", ".cache");
+        })
     }
 }
 
