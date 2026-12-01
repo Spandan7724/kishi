@@ -1,0 +1,9 @@
+event: response.created
+data: {"type":"response.created","response":{"id":"resp_1","status":"in_progress"}}
+
+event: response.refusal.delta
+data: {"type":"response.refusal.delta","item_id":"m","output_index":0,"content_index":0,"delta":"I can't help with that."}
+
+event: response.completed
+data: {"type":"response.completed","response":{"id":"resp_1","status":"completed"}}
+
