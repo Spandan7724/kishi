@@ -55,7 +55,7 @@ impl Config {
 
     /// The search roots with `~` expanded.
     pub fn search_roots(&self) -> Vec<PathBuf> {
-        let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
+        let home = std::env::home_dir().unwrap_or_default();
         self.projects
             .search_roots
             .iter()
