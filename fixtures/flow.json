@@ -1,0 +1,5 @@
+{ "turns": [
+  { "text": "`args[2]` reaches into the `args` Vec and tries to take the String out. A Vec has to keep owning what's inside it, so Rust refuses: taking it would leave a hole.\n\nYou can borrow it (`&args[2]`) or make your own copy. `todos.push` needs a String it can own. Which of the two gives you that?", "delay_ms": 12, "chunk": 3 },
+  { "text": "Clone it. `todos` gets its own copy of the String, and `args` keeps the original:\n\n```rust\nlet task = args[2].clone();\n```\n\n`.clone()` allocates a new String. That costs almost nothing here, since an argument is only a few bytes.", "delay_ms": 12, "chunk": 3,
+    "tool_calls": [{ "name": "propose_replacement", "arguments": { "text": "args[2].clone()" } }] }
+] }

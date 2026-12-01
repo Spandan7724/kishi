@@ -1,0 +1,1 @@
+{ "turns": [ { "text": "Use this instead.", "tool_calls": [{ "name": "propose_replacement", "arguments": { "text": "REPLACED" } }] } ] }
