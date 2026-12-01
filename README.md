@@ -156,8 +156,9 @@ kishi uninstall
 
 ```sh
 cargo build --release      # target/release/kishi
-cargo test --workspace
+tests/check.sh             # formatting, lints and every test that needs no desktop
 ```
 
 The workspace has two crates: `app` (the `kishi` binary: popup, settings, platform) and
 `agent` (`kishi-agent`: providers, tools, the session loop; no UI dependency).
+[tests/README.md](tests/README.md) covers the desktop, eval and performance tests.
