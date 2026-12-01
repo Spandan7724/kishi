@@ -21,7 +21,7 @@ const MAX_FILE_BYTES: u64 = 2 * 1024 * 1024;
 static RECENT: Mutex<Option<(ProjectContext, Instant)>> = Mutex::new(None);
 
 pub fn home() -> PathBuf {
-    std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/"))
+    std::env::home_dir().unwrap_or_else(|| PathBuf::from("/"))
 }
 
 /// The project root above `dir`: the nearest folder with `.git`, else the nearest with a
@@ -43,7 +43,20 @@ pub fn project_root(dir: &Path, home: &Path) -> Option<PathBuf> {
     manifest
 }
 
+/// The working folders of `pid` and the processes below it, deepest first. Linux reads
+/// them from `/proc`; other systems don't report them yet.
+#[cfg(target_os = "linux")]
+fn working_dirs(pid: i64) -> Vec<PathBuf> {
+    descendants(pid).into_iter().chain(std::iter::once(pid)).filter_map(|p| std::fs::read_link(format!("/proc/{p}/cwd")).ok()).collect()
+}
+
+#[cfg(not(target_os = "linux"))]
+fn working_dirs(_pid: i64) -> Vec<PathBuf> {
+    Vec::new()
+}
+
 /// Process ids below `pid`, deepest first.
+#[cfg(target_os = "linux")]
 fn descendants(pid: i64) -> Vec<i64> {
     let mut parent: HashMap<i64, i64> = HashMap::new();
     if let Ok(dir) = std::fs::read_dir("/proc") {
@@ -81,9 +94,8 @@ pub fn by_process(pid: i64, title: &str, home: &Path) -> Option<PathBuf> {
         return None;
     }
     let mut roots: Vec<PathBuf> = Vec::new();
-    for p in descendants(pid).into_iter().chain(std::iter::once(pid)) {
-        if let Ok(cwd) = std::fs::read_link(format!("/proc/{p}/cwd"))
-            && let Some(root) = project_root(&cwd, home)
+    for cwd in working_dirs(pid) {
+        if let Some(root) = project_root(&cwd, home)
             && !roots.contains(&root)
         {
             roots.push(root);

@@ -1,16 +1,21 @@
-//! A Unix socket so the Hyprland keybind (`kishi`) can reach the running app.
+//! How the shortcut (`kishi`) reaches the running app: a local socket, which is a Unix
+//! socket file on Linux and macOS and a per-user named pipe on Windows.
 
 use std::io::{BufRead, BufReader, Write};
-use std::os::unix::net::{UnixListener, UnixStream};
-use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
 use anyhow::{Context as _, Result, bail};
 
 use futures::channel::mpsc::UnboundedSender;
+use interprocess::local_socket::{ListenerOptions, Name, Stream, prelude::*};
 
 use crate::platform::{self, Capture};
+
+#[cfg(windows)]
+const DETACHED_PROCESS: u32 = 0x0000_0008;
+#[cfg(windows)]
+const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
 
 /// True while a popup is on screen. Lets `toggle` close without capturing anything.
 pub static POPUP_OPEN: AtomicBool = AtomicBool::new(false);
@@ -21,14 +26,35 @@ pub enum Event {
     Quit,
 }
 
-pub fn socket_path() -> PathBuf {
-    let dir = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
+/// Linux: in `XDG_RUNTIME_DIR`. macOS: in the per-user temporary folder.
+#[cfg(unix)]
+fn socket_path() -> std::path::PathBuf {
+    let dir = std::env::var_os("XDG_RUNTIME_DIR").map(std::path::PathBuf::from).unwrap_or_else(std::env::temp_dir);
     dir.join("kishi.sock")
+}
+
+fn name() -> std::io::Result<Name<'static>> {
+    #[cfg(unix)]
+    return socket_path().to_fs_name::<interprocess::local_socket::GenericFilePath>().map(Name::into_owned);
+    #[cfg(windows)]
+    return format!("kishi-{}", std::env::var("USERNAME").unwrap_or_default())
+        .to_ns_name::<interprocess::local_socket::GenericNamespaced>()
+        .map(Name::into_owned);
+}
+
+fn connect() -> std::io::Result<Stream> {
+    Stream::connect(name()?)
+}
+
+/// Remove the socket file when the app quits (named pipes go away by themselves).
+pub fn cleanup() {
+    #[cfg(unix)]
+    let _ = std::fs::remove_file(socket_path());
 }
 
 /// Client side: send one command to the running app.
 pub fn send(command: &str) -> Result<()> {
-    let mut stream = UnixStream::connect(socket_path()).context("kishi isn't running")?;
+    let mut stream = connect().context("kishi isn't running")?;
     writeln!(stream, "{command}")?;
     Ok(())
 }
@@ -42,18 +68,17 @@ pub fn send_starting(command: &str) -> Result<()> {
     let start = Instant::now();
     let via_service = platform::session().start_app();
     if !via_service {
-        use std::os::unix::process::CommandExt;
-        std::process::Command::new(std::env::current_exe()?)
-            .arg("daemon")
-            .stdin(std::process::Stdio::null())
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .process_group(0)
-            .spawn()
-            .context("starting kishi")?;
+        let mut daemon = std::process::Command::new(std::env::current_exe()?);
+        daemon.arg("daemon").stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
+        // Detached, so it outlives the shortcut's process.
+        #[cfg(unix)]
+        std::os::unix::process::CommandExt::process_group(&mut daemon, 0);
+        #[cfg(windows)]
+        std::os::windows::process::CommandExt::creation_flags(&mut daemon, DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP);
+        daemon.spawn().context("starting kishi")?;
     }
     while start.elapsed() < std::time::Duration::from_secs(5) {
-        if UnixStream::connect(socket_path()).is_ok() {
+        if connect().is_ok() {
             crate::debug!("daemon started ({}) in {:?}", if via_service { "service" } else { "detached" }, start.elapsed());
             // A freshly started daemon has nothing open, so toggle means show.
             return send("show");
@@ -66,12 +91,12 @@ pub fn send_starting(command: &str) -> Result<()> {
 /// Server side: bind the socket and forward commands as events. Runs on its own thread;
 /// the capture for `show` happens here, off the UI thread.
 pub fn serve(tx: UnboundedSender<Event>) -> Result<()> {
-    let path = socket_path();
-    if UnixStream::connect(&path).is_ok() {
-        bail!("another kishi instance is already running ({})", path.display());
+    if connect().is_ok() {
+        bail!("another kishi instance is already running");
     }
-    let _ = std::fs::remove_file(&path);
-    let listener = UnixListener::bind(&path).with_context(|| format!("binding {}", path.display()))?;
+    // A socket file left by an app that didn't exit cleanly.
+    cleanup();
+    let listener = ListenerOptions::new().name(name()?).create_sync().context("opening kishi's local socket")?;
     std::thread::spawn(move || {
         for stream in listener.incoming().flatten() {
             let received = Instant::now();

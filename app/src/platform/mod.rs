@@ -2,13 +2,18 @@
 //! [`Desktop`] (the compositor: selection, windows, the global shortcut) and [`Session`]
 //! (how kishi gets started: at login, from the app launcher). They vary independently, so
 //! each is chosen on its own. Implemented: Hyprland, and systemd with a freedesktop
-//! launcher entry.
+//! launcher entry. Other systems get a placeholder until their backends exist.
 
+#[cfg(target_os = "linux")]
 pub mod autostart;
+#[cfg(target_os = "linux")]
 pub mod hyprland;
 pub mod project;
 pub mod selection;
 pub mod shortcut;
+#[cfg(not(target_os = "linux"))]
+mod unsupported;
+#[cfg(target_os = "linux")]
 mod wayland;
 
 use anyhow::Result;
@@ -50,20 +55,37 @@ pub trait Session: Send + Sync {
 /// there is one, so test and build-folder copies never re-point them; otherwise the `kishi`
 /// next to the running binary (never `kishi-dev`).
 pub fn app_exe() -> std::path::PathBuf {
-    let home = std::env::var_os("HOME").map(std::path::PathBuf::from).unwrap_or_default();
-    let installed = home.join(".local/bin/kishi");
-    if installed.is_file() {
-        return installed;
+    let current = std::env::current_exe().map(|p| p.with_file_name(if cfg!(windows) { "kishi.exe" } else { "kishi" }));
+    #[cfg(target_os = "linux")]
+    {
+        let installed = std::env::home_dir().unwrap_or_default().join(".local/bin/kishi");
+        if installed.is_file() {
+            return installed;
+        }
+        current.unwrap_or(installed)
     }
-    std::env::current_exe().map(|p| p.with_file_name("kishi")).unwrap_or(installed)
+    #[cfg(not(target_os = "linux"))]
+    current.unwrap_or_default()
 }
 
+#[cfg(target_os = "linux")]
 pub fn desktop() -> &'static dyn Desktop {
     &hyprland::Hyprland
 }
 
+#[cfg(target_os = "linux")]
 pub fn session() -> &'static dyn Session {
     &autostart::Systemd
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn desktop() -> &'static dyn Desktop {
+    &unsupported::Unsupported
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn session() -> &'static dyn Session {
+    &unsupported::Unsupported
 }
 
 /// Undo everything kishi set up on this computer. Config and keys stay.

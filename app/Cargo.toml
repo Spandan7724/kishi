@@ -17,5 +17,8 @@ serde = { version = "1", features = ["derive"] }
 toml = "1"
 unicode-segmentation = "1"
 ignore = "0.4"
+interprocess = "2"
+
+[target.'cfg(target_os = "linux")'.dependencies]
 wayland-client = "0.31"
 wayland-protocols-wlr = { version = "0.3", features = ["client"] }

@@ -100,7 +100,7 @@ pub fn run_daemon() {
                     }
                 });
                 if quit {
-                    let _ = std::fs::remove_file(ipc::socket_path());
+                    ipc::cleanup();
                     cx.update(|cx| cx.quit());
                     break;
                 }
