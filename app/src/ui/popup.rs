@@ -1,0 +1,651 @@
+use std::sync::atomic::Ordering;
+use std::time::{Duration, Instant};
+
+use gpui::{
+    App, Bounds, BoxShadow, Context, Entity, FocusHandle, Focusable, Font, FontWeight, KeyBinding, ScrollHandle, SharedString, Size,
+    StyledText, Subscription, Task, TextRun, Window, WindowBackgroundAppearance, WindowBounds, WindowHandle, WindowKind,
+    WindowOptions, actions, canvas, div, hsla, layer_shell::*, point, prelude::*, px,
+};
+use kishi_agent::{AgentCommand, AgentEvent, AskRequest, ModelRef, ProjectContext, Selection};
+
+use super::input::{InputEvent, TextInput};
+use super::settings::Settings;
+use super::markdown::{self, Block, Span};
+use super::quote::{Placement, Quote, place};
+use super::theme::*;
+use super::thread::Thread;
+use crate::agent_bridge::{self, AppState};
+use crate::config::Config;
+use crate::ipc::POPUP_OPEN;
+use crate::platform::{Capture, WindowInfo};
+
+mod settings_view;
+
+actions!(kishi_popup, [Submit, ReplaceSelection, Close, OpenSettings, Detach, Up, Down]);
+
+const CONTEXT: &str = "KishiPopup";
+
+pub fn bind_keys(cx: &mut App) {
+    let c = Some(CONTEXT);
+    cx.bind_keys([
+        KeyBinding::new("enter", Submit, c),
+        KeyBinding::new("ctrl-enter", ReplaceSelection, c),
+        KeyBinding::new("escape", Close, c),
+        KeyBinding::new("ctrl-,", OpenSettings, c),
+        KeyBinding::new("ctrl-d", Detach, c),
+        KeyBinding::new("up", Up, c),
+        KeyBinding::new("down", Down, c),
+    ]);
+}
+
+pub struct Popup {
+    focus: FocusHandle,
+    input: Entity<TextInput>,
+    quote: Option<Quote>,
+    selection: Option<Selection>,
+    source: Option<WindowInfo>,
+    thread: Thread,
+    placement: Placement,
+    project: Option<ProjectContext>,
+    project_detached: bool,
+    /// The card height last laid out, to size the surface to it.
+    card_height: f32,
+    blink_on: bool,
+    scroll: ScrollHandle,
+    /// The transparent surface below the popup that turns a click outside into a close.
+    catcher: Option<WindowHandle<Catcher>>,
+    closed: bool,
+    /// Settings or the first-run setup card, when shown instead of the conversation.
+    pub(crate) settings: Option<Settings>,
+    settings_scroll: ScrollHandle,
+    /// Kept to reopen settings at the same place (after the browser sign-in).
+    capture: Capture,
+    pub(crate) recorder: Option<Subscription>,
+    window_handle: Option<gpui::AnyWindowHandle>,
+    /// Project detection is still running; an Enter meanwhile waits for it.
+    detecting: bool,
+    submit_waiting: bool,
+    _blink: Task<()>,
+    _subscriptions: Vec<Subscription>,
+}
+
+impl Popup {
+    fn new(capture: Capture, placement: Placement, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let kept = Capture { selection: None, project: None, ..capture.clone() };
+        let class = capture.window.as_ref().map(|w| w.class.clone()).unwrap_or_default();
+        let quote = capture.selection.as_deref().map(|s| Quote::new(s, &class));
+        let placeholder = if quote.is_some() { "Ask about this, or ↵ to explain" } else { "Ask anything" };
+        let input = cx.new(|cx| TextInput::new(cx, placeholder));
+        let selection = capture.selection.as_ref().map(|text| Selection {
+            text: text.clone(),
+            app_class: class.clone(),
+            window_title: capture.window.as_ref().map(|w| w.title.clone()).unwrap_or_default(),
+        });
+        let session = cx.global_mut::<AppState>().next_session();
+        let focus = cx.focus_handle();
+        window.focus(&input.read(cx).focus_handle(cx), cx);
+        let subscriptions = vec![
+            cx.subscribe_in(&input, window, |this, _, ev: &InputEvent, window, cx| this.on_input(*ev, window, cx)),
+        ];
+        let blink = cx.spawn_in(window, async move |this, cx| {
+            loop {
+                cx.background_executor().timer(Duration::from_millis(530)).await;
+                let alive = this.update(cx, |p, cx| {
+                    if p.thread.busy() {
+                        p.blink_on = !p.blink_on;
+                        cx.notify();
+                    } else {
+                        p.blink_on = true;
+                    }
+                });
+                if alive.is_err() {
+                    break;
+                }
+            }
+        });
+        Self {
+            focus,
+            input,
+            quote,
+            selection,
+            source: capture.window,
+            thread: Thread::new(session),
+            placement,
+            project: capture.project,
+            project_detached: false,
+            card_height: 0.,
+            blink_on: true,
+            scroll: ScrollHandle::new(),
+            catcher: None,
+            closed: false,
+            settings: None,
+            settings_scroll: ScrollHandle::new(),
+            capture: kept,
+            recorder: None,
+            window_handle: Some(window.window_handle()),
+            detecting: false,
+            submit_waiting: false,
+            _blink: blink,
+            _subscriptions: subscriptions,
+        }
+    }
+
+    fn on_input(&mut self, ev: InputEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if self.settings.is_some() {
+            self.settings_input(ev, window, cx);
+        }
+    }
+
+    /// Find the project in the background; the popup is already on screen.
+    fn detect_project(&mut self, (window_info, selection): (Option<WindowInfo>, Option<String>), window: &mut Window, cx: &mut Context<Self>) {
+        self.detecting = true;
+        let roots = Config::load().search_roots();
+        let task = cx.background_executor().spawn(async move {
+            crate::platform::project::detect(window_info.as_ref(), selection.as_deref(), &roots)
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            let project = task.await;
+            let _ = this.update_in(cx, |p, window, cx| {
+                p.detecting = false;
+                if p.project.is_none() {
+                    p.project = project;
+                }
+                if std::mem::take(&mut p.submit_waiting) {
+                    p.submit(&Submit, window, cx);
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub fn on_agent_event(&mut self, event: AgentEvent, _window: &mut Window, cx: &mut Context<Self>) {
+        if self.thread.apply(&event) {
+            if matches!(event, AgentEvent::Done { .. } | AgentEvent::Error { .. }) {
+                self.input.update(cx, |i, cx| i.set_placeholder("Follow up", cx));
+            }
+            self.blink_on = true;
+            self.scroll.scroll_to_bottom();
+            cx.notify();
+        }
+    }
+
+    fn attached_project(&self) -> Option<&ProjectContext> {
+        self.project.as_ref().filter(|_| !self.project_detached)
+    }
+
+    fn submit(&mut self, _: &Submit, window: &mut Window, cx: &mut Context<Self>) {
+        if self.settings.is_some() {
+            return self.settings_enter(window, cx);
+        }
+        if self.thread.busy() {
+            return;
+        }
+        if self.detecting {
+            self.submit_waiting = true;
+            return;
+        }
+        let question = self.input.read(cx).text().trim().to_string();
+        if question.is_empty() && self.selection.is_none() {
+            return; // nothing selected and nothing asked
+        }
+        let config = Config::load();
+        let model = config.model.as_deref().and_then(ModelRef::parse).or_else(|| {
+            cx.global::<AppState>().registry.script().map(|_| ModelRef { provider: "scripted".into(), model: "script".into() })
+        });
+        self.thread.start(&question);
+        self.input.update(cx, |i, cx| i.clear(cx));
+        let Some(model) = model else {
+            self.thread.exchanges.pop();
+            self.open_settings(true, None, window, cx);
+            return;
+        };
+        let request = AskRequest {
+            model,
+            effort: config.effort.filter(|e| e != "default"),
+            selection: self.selection.clone(),
+            project: self.attached_project().cloned(),
+            question,
+        };
+        crate::debug!("ask sent (session {})", self.thread.session);
+        agent_bridge::send(cx, AgentCommand::Ask { session: self.thread.session, request: Box::new(request) });
+        self.scroll.scroll_to_bottom();
+        cx.notify();
+    }
+
+    fn replace(&mut self, _: &ReplaceSelection, window: &mut Window, cx: &mut Context<Self>) {
+        if self.settings.is_some() {
+            return;
+        }
+        let Some(text) = self.thread.replacement.clone() else { return };
+        if self.thread.busy() {
+            return;
+        }
+        let source = self.source.clone();
+        self.close(window, cx);
+        std::thread::spawn(move || {
+            if let Err(e) = crate::platform::hyprland::paste_into(source.as_ref(), &text) {
+                crate::debug!("replace: {e}");
+            }
+        });
+    }
+
+    fn on_close(&mut self, _: &Close, window: &mut Window, cx: &mut Context<Self>) {
+        if self.settings.is_some() {
+            return self.settings_back(window, cx);
+        }
+        self.close(window, cx);
+    }
+
+    fn on_settings(&mut self, _: &OpenSettings, window: &mut Window, cx: &mut Context<Self>) {
+        if self.settings.as_ref().is_some_and(|s| !s.setup) {
+            self.leave_settings(window, cx);
+        } else if self.settings.is_none() {
+            self.open_settings(false, None, window, cx);
+        }
+    }
+
+    fn on_up(&mut self, _: &Up, _window: &mut Window, cx: &mut Context<Self>) {
+        self.settings_move(false, cx);
+    }
+
+    fn on_down(&mut self, _: &Down, _window: &mut Window, cx: &mut Context<Self>) {
+        self.settings_move(true, cx);
+    }
+
+    fn detach(&mut self, _: &Detach, _window: &mut Window, cx: &mut Context<Self>) {
+        if self.project.is_some() && self.settings.is_none() && !self.thread.answered() {
+            self.project_detached = !self.project_detached;
+            cx.notify();
+        }
+    }
+
+    pub fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.closed {
+            return;
+        }
+        self.closed = true;
+        let session = self.thread.session;
+        if self.thread.busy() {
+            agent_bridge::send(cx, AgentCommand::Abort { session });
+        }
+        agent_bridge::send(cx, AgentCommand::Close { session });
+        let state = cx.global_mut::<AppState>();
+        if state.popup.is_some_and(|h| h.window_id() == window.window_handle().window_id()) {
+            state.popup = None;
+        }
+        POPUP_OPEN.store(false, Ordering::SeqCst);
+        if let Some(c) = self.catcher.take() {
+            let _ = c.update(cx, |_, w, _| w.remove_window());
+        }
+        window.remove_window();
+    }
+
+    /// Size the surface to the card and limit pointer input to the card.
+    fn fit(&mut self, card: Bounds<gpui::Pixels>, window: &mut Window) {
+        let h = f32::from(card.size.height);
+        if (h - self.card_height).abs() < 0.5 {
+            return;
+        }
+        self.card_height = h;
+        window.resize(Size::new(px(CARD_WIDTH + 2. * SHADOW_PAD), px(h + 2. * SHADOW_PAD)));
+        window.set_input_region(Some(&[card]));
+    }
+
+    fn render_paragraph(spans: &[Span], cursor: bool, window: &Window) -> StyledText {
+        let base = window.text_style().font();
+        let mono = Font { family: MONO_FONT.into(), ..base.clone() };
+        let bold = Font { weight: FontWeight::MEDIUM, ..base.clone() };
+        let italic = Font { style: gpui::FontStyle::Italic, ..base.clone() };
+        let mut text = String::new();
+        let mut runs = Vec::new();
+        let mut push = |s: &str, font: &Font, color: gpui::Rgba, bg: Option<gpui::Rgba>| {
+            if s.is_empty() {
+                return;
+            }
+            text.push_str(s);
+            runs.push(TextRun { len: s.len(), font: font.clone(), color: color.into(), background_color: bg.map(Into::into), underline: None, strikethrough: None });
+        };
+        for span in spans {
+            match span {
+                Span::Text(s) => push(s, &base, text_1(), None),
+                Span::Bold(s) => push(s, &bold, gpui::rgba(0xffffffff), None),
+                Span::Italic(s) => push(s, &italic, text_1(), None),
+                Span::Code(s) => push(&format!("\u{202f}{s}\u{202f}"), &mono, gpui::rgba(0xffffffff), Some(code_inline_bg())),
+            }
+        }
+        if cursor {
+            push("\u{2009}", &base, text_1(), None);
+            push("\u{2588}", &mono, text_2(), None);
+        }
+        StyledText::new(SharedString::from(text)).with_runs(runs)
+    }
+
+    fn render_answer(&self, answer: &str, streaming: bool, window: &Window) -> Vec<gpui::AnyElement> {
+        let mut blocks = markdown::parse(answer);
+        let cursor = streaming && self.blink_on;
+        let mut out = Vec::new();
+        let cursor_on_code = matches!(blocks.last(), Some(Block::Code(_)));
+        if streaming && (blocks.is_empty() || cursor_on_code) {
+            blocks.push(Block::Paragraph(Vec::new()));
+        }
+        let n = blocks.len();
+        for (i, block) in blocks.iter().enumerate() {
+            let last = i + 1 == n;
+            match block {
+                Block::Paragraph(spans) => out.push(
+                    div()
+                        .mb(px(if last { 0. } else { 8. }))
+                        .child(Self::render_paragraph(spans, last && cursor, window))
+                        .when(last && streaming && !cursor && spans.is_empty(), |d| d.h(px(TEXT_LINE)))
+                        .into_any_element(),
+                ),
+                Block::Code(code) => out.push(
+                    div()
+                        .mt(px(2.))
+                        .mb(px(10.))
+                        .px(px(11.))
+                        .py(px(9.))
+                        .rounded(px(7.))
+                        .bg(code_block_bg())
+                        .font_family(MONO_FONT)
+                        .text_size(px(CODE_SIZE))
+                        .line_height(px(CODE_LINE))
+                        .text_color(code_block_text())
+                        .child(code.clone())
+                        .into_any_element(),
+                ),
+            }
+        }
+        out
+    }
+
+    fn render_thread(&self, window: &Window) -> impl IntoElement {
+        div()
+            .id("thread")
+            .flex_shrink(1.)
+            .min_h(px(0.))
+            .overflow_y_scroll()
+            .track_scroll(&self.scroll)
+            .px(px(PAD_X))
+            .children(self.thread.exchanges.iter().map(|ex| {
+                div()
+                    .pt(px(12.))
+                    .when(!ex.question.is_empty(), |d| {
+                        d.child(
+                            div().text_color(text_3()).text_size(px(SMALL_SIZE)).line_height(px(SMALL_LINE)).mb(px(3.)).child(ex.question.clone()),
+                        )
+                    })
+                    .when(!ex.answer.is_empty() || ex.streaming, |d| d.children(self.render_answer(&ex.answer, ex.streaming, window)))
+                    .when_some(ex.note.clone(), |d, note| {
+                        d.child(div().text_color(text_3()).text_size(px(SMALL_SIZE)).line_height(px(SMALL_LINE)).child(note))
+                    })
+            }))
+    }
+
+    fn render_footer(&self) -> impl IntoElement {
+        let kbd = |k: &'static str| {
+            div().text_size(px(10.5)).line_height(px(14.)).text_color(text_2()).bg(kbd_bg()).rounded(px(4.)).px(px(5.)).py(px(1.)).child(k)
+        };
+        div()
+            .flex()
+            .flex_none()
+            .justify_end()
+            .border_t_1()
+            .border_color(divider())
+            .px(px(10.))
+            .py(px(7.))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .px(px(7.))
+                    .py(px(4.))
+                    .text_size(px(12.))
+                    .text_color(text_1())
+                    .child("Replace selection")
+                    .child(div().flex().gap(px(3.)).child(kbd("ctrl")).child(kbd("↵"))),
+            )
+    }
+}
+
+impl Render for Popup {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let quote = self.quote.as_ref().map(|q| {
+            div()
+                .flex_none()
+                .mt(px(QUOTE_TOP))
+                .mx(px(PAD_X))
+                .pl(px(11.))
+                .border_l_2()
+                .border_color(quote_rule())
+                .text_color(text_2())
+                .overflow_hidden()
+                .when(q.prose, |d| d.text_size(px(SMALL_SIZE)).line_height(px(SMALL_LINE)).line_clamp(QUOTE_MAX_LINES))
+                .when(!q.prose, |d| d.font_family(MONO_FONT).text_size(px(CODE_SIZE)).line_height(px(CODE_LINE)).max_h(px(CODE_LINE * QUOTE_MAX_LINES as f32)))
+                .child(q.text.clone())
+        });
+        let in_settings = self.settings.is_some();
+        let quote = quote.filter(|_| !in_settings);
+        let has_thread = self.thread.answered() && !in_settings;
+        let project_name = self
+            .attached_project()
+            .and_then(|p| p.root.file_name().map(|n| n.to_string_lossy().into_owned()));
+        let input_row = div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(px(12.))
+            .px(px(PAD_X))
+            .pt(px(INPUT_PAD_TOP))
+            .pb(px(INPUT_PAD_BOTTOM))
+            .when(has_thread || in_settings, |d| d.mt(px(4.)).border_t_1().border_color(divider()))
+            .child(self.input.clone())
+            .when_some(project_name.filter(|_| !in_settings), |d, name| d.child(div().flex_none().text_size(px(12.)).text_color(text_3()).child(name)));
+        let entity = cx.entity();
+        let max_h = self.placement.max_height;
+        let card = div()
+            .relative()
+            .w(px(CARD_WIDTH))
+            .max_h(px(max_h))
+            .flex()
+            .flex_col()
+            .bg(card_bg())
+            .rounded(px(RADIUS))
+            .border_1()
+            .border_color(hairline())
+            .shadow(vec![BoxShadow {
+                color: hsla(0., 0., 0., 0.55),
+                offset: point(px(0.), px(14.)),
+                blur_radius: px(24.),
+                spread_radius: px(-8.),
+                inset: false,
+            }])
+            .font_family(UI_FONT)
+            .text_size(px(TEXT_SIZE))
+            .line_height(px(TEXT_LINE))
+            .text_color(text_1())
+            .children(quote)
+            .when(has_thread, |d| d.child(self.render_thread(window)))
+            .when(in_settings, |d| d.child(self.render_settings()))
+            .child(input_row)
+            .when(self.thread.replacement.is_some() && !self.thread.busy() && !in_settings, |d| d.child(self.render_footer()))
+            .child(
+                canvas(
+                    move |bounds, window, cx| {
+                        entity.update(cx, |p, _| p.fit(bounds, window));
+                    },
+                    |_, _, _, _| {},
+                )
+                .absolute()
+                .top_0()
+                .left_0()
+                .size_full(),
+            );
+        div()
+            .size_full()
+            .p(px(SHADOW_PAD))
+            .flex()
+            .flex_col()
+            .when(self.placement.above, |d| d.justify_end())
+            .key_context(CONTEXT)
+            .track_focus(&self.focus)
+            .on_action(cx.listener(Self::submit))
+            .on_action(cx.listener(Self::replace))
+            .on_action(cx.listener(Self::on_close))
+            .on_action(cx.listener(Self::detach))
+            .on_action(cx.listener(Self::on_settings))
+            .on_action(cx.listener(Self::on_up))
+            .on_action(cx.listener(Self::on_down))
+            .child(card)
+    }
+}
+
+/// A fully transparent surface covering the monitor, just below the popup. It takes no
+/// keyboard focus, so the popup keeps it; a click anywhere outside the card lands here and
+/// closes the popup. (With on-demand focus instead, Hyprland's follow-mouse moved focus
+/// away on the slightest pointer motion.)
+pub struct Catcher {
+    popup: Option<WindowHandle<Popup>>,
+}
+
+impl Render for Catcher {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        div().size_full().on_any_mouse_down(cx.listener(|this, _, _, cx| {
+            if let Some(popup) = this.popup.take() {
+                crate::debug!("click outside; closing");
+                cx.defer(move |cx| {
+                    let _ = popup.update(cx, |p, window, cx| p.close(window, cx));
+                });
+            }
+        }))
+    }
+}
+
+fn catcher_options(capture: &Capture) -> WindowOptions {
+    let m = capture.monitor;
+    options(
+        Size::new(px(m.width), px(m.height)),
+        WindowKind::LayerShell(LayerShellOptions {
+            namespace: "kishi-outside".into(),
+            layer: Layer::Top,
+            anchor: Anchor::TOP | Anchor::BOTTOM | Anchor::LEFT | Anchor::RIGHT,
+            keyboard_interactivity: KeyboardInteractivity::None,
+            exclusive_zone: Some(px(-1.)),
+            ..Default::default()
+        }),
+    )
+}
+
+fn layer_options(placement: &Placement, keyboard: KeyboardInteractivity) -> WindowKind {
+    let (anchor, margin) = if placement.above {
+        (Anchor::BOTTOM | Anchor::LEFT, (px(0.), px(0.), px((placement.edge - SHADOW_PAD).max(0.)), px((placement.left - SHADOW_PAD).max(0.))))
+    } else {
+        (Anchor::TOP | Anchor::LEFT, (px((placement.edge - SHADOW_PAD).max(0.)), px(0.), px(0.), px((placement.left - SHADOW_PAD).max(0.))))
+    };
+    WindowKind::LayerShell(LayerShellOptions {
+        namespace: "kishi".into(),
+        layer: Layer::Overlay,
+        anchor,
+        margin: Some(margin),
+        keyboard_interactivity: keyboard,
+        // Ignore other surfaces' reserved space (e.g. a bar), so margins are exact.
+        exclusive_zone: Some(px(-1.)),
+        ..Default::default()
+    })
+}
+
+fn options(size: Size<gpui::Pixels>, kind: WindowKind) -> WindowOptions {
+    WindowOptions {
+        titlebar: None,
+        window_bounds: Some(WindowBounds::Windowed(Bounds { origin: point(px(0.), px(0.)), size })),
+        app_id: Some("kishi".into()),
+        window_background: WindowBackgroundAppearance::Transparent,
+        kind,
+        ..Default::default()
+    }
+}
+
+/// A first guess at the card height (the real height is measured after layout).
+fn initial_height(quote: Option<&Quote>) -> f32 {
+    let quote_h = quote
+        .map(|q| {
+            let lines = if q.prose { q.text.chars().count().div_ceil(62).clamp(1, QUOTE_MAX_LINES) } else { q.text.lines().count().max(1) };
+            QUOTE_TOP + lines as f32 * if q.prose { SMALL_LINE } else { CODE_LINE }
+        })
+        .unwrap_or(0.);
+    quote_h + INPUT_PAD_TOP + TEXT_LINE + INPUT_PAD_BOTTOM + 2.
+}
+
+pub fn open(cx: &mut App, capture: Capture, received: Option<Instant>) -> Option<WindowHandle<Popup>> {
+    open_with(cx, capture, received, None)
+}
+
+/// Open the popup; with `start_status`, it opens in settings showing that line.
+pub fn open_with(cx: &mut App, capture: Capture, received: Option<Instant>, start_status: Option<String>) -> Option<WindowHandle<Popup>> {
+    let placement = place(&capture);
+    let class = capture.window.as_ref().map(|w| w.class.clone()).unwrap_or_default();
+    let guess = initial_height(capture.selection.as_deref().map(|s| Quote::new(s, &class)).as_ref());
+    let size = Size::new(px(CARD_WIDTH + 2. * SHADOW_PAD), px(guess + 2. * SHADOW_PAD));
+    let catcher_opts = catcher_options(&capture);
+    let detect_input = (capture.window.clone(), capture.selection.clone());
+    let config = Config::load();
+    cx.global::<AppState>().registry.sync_custom(&config.providers);
+    let first_run = config.model.is_none() && cx.global::<AppState>().registry.script().is_none();
+    let handle = cx
+        .open_window(options(size, layer_options(&placement, KeyboardInteractivity::Exclusive)), |window, cx| {
+            cx.new(|cx| {
+                let mut p = Popup::new(capture, placement, window, cx);
+                if first_run || start_status.is_some() {
+                    p.open_settings(first_run, start_status, window, cx);
+                }
+                p
+            })
+        })
+        .map_err(|e| eprintln!("kishi: couldn't open the popup: {e:#}"))
+        .ok()?;
+    // The catcher comes second so it doesn't delay the popup's first frame.
+    let catcher = cx.open_window(catcher_opts, |_, cx| cx.new(|_| Catcher { popup: None })).ok();
+    if let Some(c) = catcher {
+        let _ = c.update(cx, |c, _, _| c.popup = Some(handle));
+        let _ = handle.update(cx, |p, _, _| p.catcher = Some(c));
+    }
+    let _ = handle.update(cx, |p, window, cx| p.detect_project(detect_input, window, cx));
+    POPUP_OPEN.store(true, Ordering::SeqCst);
+    cx.global_mut::<AppState>().popup = Some(handle);
+    if let Some(received) = received.filter(|_| std::env::var_os("KISHI_DEBUG").is_some()) {
+        handle
+            .update(cx, |_, window, _| {
+                window.on_next_frame(move |_, _| eprintln!("kishi: command → first frame {:?}", received.elapsed()));
+            })
+            .ok();
+    }
+    Some(handle)
+}
+
+pub fn close(cx: &mut App, handle: WindowHandle<Popup>) {
+    handle.update(cx, |p, window, cx| p.close(window, cx)).ok();
+    POPUP_OPEN.store(false, Ordering::SeqCst);
+}
+
+/// Open and immediately destroy an invisible surface, so the first real popup doesn't pay
+/// for GPU and font setup (measured ~120-145 ms cold vs ~11 ms warm).
+pub fn warm_up(cx: &mut App) {
+    struct Blank;
+    impl Render for Blank {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div().size_full().font_family(UI_FONT).child(" ").child(div().font_family(MONO_FONT).child(" "))
+        }
+    }
+    let placement = Placement { left: 0., edge: 0., above: false, max_height: 100. };
+    let kind = layer_options(&placement, KeyboardInteractivity::None);
+    let Ok(handle) = cx.open_window(options(Size::new(px(1.), px(1.)), kind), |_, cx| cx.new(|_| Blank)) else {
+        return;
+    };
+    handle
+        .update(cx, |_, window, _| {
+            window.on_next_frame(|window, _| window.remove_window());
+        })
+        .ok();
+}
