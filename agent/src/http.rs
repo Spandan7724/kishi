@@ -157,7 +157,17 @@ pub fn server_message(body: &str) -> Option<String> {
         v.get("detail"),
         v.pointer("/0/error/message"),
     ];
-    candidates.into_iter().flatten().find_map(|m| m.as_str()).map(|s| one_line(s, 200))
+    candidates.into_iter().flatten().find_map(message_text).map(|s| one_line(&s, 200))
+}
+
+/// A string, or a list of validation errors (`[{"msg": …}]`) joined with "; ".
+fn message_text(m: &Value) -> Option<String> {
+    if let Some(s) = m.as_str() {
+        return Some(s.to_string());
+    }
+    let parts: Vec<&str> =
+        m.as_array()?.iter().filter_map(|e| e.as_str().or_else(|| e.get("msg")?.as_str()).or_else(|| e.get("message")?.as_str())).collect();
+    (!parts.is_empty()).then(|| parts.join("; "))
 }
 
 /// Collapse whitespace and cut to `max` chars.
@@ -315,6 +325,8 @@ mod tests {
         assert_eq!(server_message(r#"{"error":{"message":"bad  key\n"}}"#).unwrap(), "bad key");
         assert_eq!(server_message(r#"{"error":"nope"}"#).unwrap(), "nope");
         assert_eq!(server_message(r#"{"type":"error","error":{"type":"x","message":"m"}}"#).unwrap(), "m");
+        let inception = r#"{"error":{"message":[{"type":"value_error","msg":"Value error, bad effort"}],"code":"invalid_request_error"}}"#;
+        assert_eq!(server_message(inception).unwrap(), "Value error, bad effort");
         assert!(server_message("<html>").is_none());
     }
 

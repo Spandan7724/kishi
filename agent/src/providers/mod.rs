@@ -200,7 +200,8 @@ impl HttpProvider {
             && let Some(m) = f.server_message()
             && m.to_lowercase().contains("effort")
         {
-            return format!("{name}: {m} Pick another reasoning level in settings.");
+            let m = m.trim_end_matches('.');
+            return format!("{name}: {m}. Pick another reasoning level in settings.");
         }
         if self.def.custom && f.status.is_none() {
             return format!("{name} ({}): {}", self.def.base_url, f.message);
