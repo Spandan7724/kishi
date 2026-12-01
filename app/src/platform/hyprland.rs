@@ -8,7 +8,10 @@ use anyhow::{Context as _, bail};
 use serde_json::Value;
 
 use super::shortcut::{Mods, Shortcut};
-use super::{Capture, Desktop, Monitor, WindowInfo};
+use super::{Capture, Desktop, Monitor, WindowInfo, selection};
+
+/// The focused window, kept current from the event socket while the app runs.
+static ACTIVE: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
 
 /// Hyprland, driven through `hyprctl`, `wl-clipboard` and `wtype`.
 pub struct Hyprland;
@@ -27,11 +30,22 @@ impl Desktop for Hyprland {
     }
 
     fn keep_applied(&self, shortcut: Box<dyn Fn() -> String + Send>) {
-        watch_reloads(move || {
+        *ACTIVE.lock().unwrap() = active_address();
+        watch_events(move || {
             if let Err(e) = apply(&shortcut(), true) {
                 eprintln!("kishi: {e:#}");
             }
         });
+        // The first event reports the selection that already existed: its window is unknown.
+        let mut first = true;
+        let watching = super::wayland::watch_primary(move || {
+            let window = if first { None } else { ACTIVE.lock().unwrap().clone() };
+            first = false;
+            selection::changed(window);
+        });
+        if watching {
+            selection::watching();
+        }
     }
 
     fn remove(&self) -> Vec<String> {
@@ -128,7 +142,9 @@ fn capture() -> Capture {
         })
         .unwrap_or_default();
 
-    Capture { selection: selection.join().ok().flatten(), window, pointer, monitor, project: None }
+    let selection = selection::filter(selection.join().ok().flatten(), window.as_ref().map(|w| w.address.as_str()));
+    crate::debug!("capture: selection {:?} chars in {:?}", selection.as_ref().map(|s| s.chars().count()), window.as_ref().map(|w| &w.address));
+    Capture { selection, window, pointer, monitor, project: None }
 }
 
 fn active_address() -> Option<String> {
@@ -351,9 +367,9 @@ fn event_socket() -> Option<std::path::PathBuf> {
     Some(std::path::Path::new(&runtime).join("hypr").join(sig).join(".socket2.sock"))
 }
 
-/// Block on Hyprland's event socket and call `on_reload` after each config reload. The
-/// thread sleeps in `read`, so it costs nothing while idle.
-fn watch_reloads(on_reload: impl Fn() + Send + 'static) {
+/// Block on Hyprland's event socket: track the focused window, and call `on_reload` after
+/// each config reload. The thread sleeps in `read`, so it costs nothing while idle.
+fn watch_events(on_reload: impl Fn() + Send + 'static) {
     let Some(path) = event_socket() else {
         crate::debug!("no Hyprland event socket; reloads won't re-apply the shortcut");
         return;
@@ -365,7 +381,9 @@ fn watch_reloads(on_reload: impl Fn() + Send + 'static) {
                 Ok(stream) => {
                     for line in std::io::BufReader::new(stream).lines() {
                         let Ok(line) = line else { break };
-                        if line.starts_with("configreloaded>>") {
+                        if let Some(addr) = line.strip_prefix("activewindowv2>>") {
+                            *ACTIVE.lock().unwrap() = (!addr.is_empty() && addr != ",").then(|| format!("0x{addr}"));
+                        } else if line.starts_with("configreloaded>>") {
                             crate::debug!("Hyprland config reloaded; re-applying shortcut and blur");
                             on_reload();
                         }

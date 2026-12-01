@@ -208,6 +208,9 @@ impl Popup {
             }
             ok
         });
+        if self.selection.is_some() {
+            crate::platform::selection::used();
+        }
         let request = AskRequest { model, effort, selection: self.selection.clone(), project: self.attached_project().cloned(), question };
         crate::debug!("ask sent (session {})", self.thread.session);
         agent_bridge::send(cx, AgentCommand::Ask { session: self.thread.session, request: Box::new(request) });

@@ -7,7 +7,9 @@
 pub mod autostart;
 pub mod hyprland;
 pub mod project;
+pub mod selection;
 pub mod shortcut;
+mod wayland;
 
 use anyhow::Result;
 
