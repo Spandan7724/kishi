@@ -647,7 +647,9 @@ mod tests {
 
     impl Render for Host {
         fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-            div().w(px(WIDTH)).flex().font_family(UI_FONT).text_size(px(TEXT_SIZE)).child(self.input.clone())
+            // Room on every side, so text drawn past either edge of the input is in the window
+            // (and caught), not clipped away by the window itself.
+            div().p(px(60.)).child(div().w(px(WIDTH)).flex().font_family(UI_FONT).text_size(px(TEXT_SIZE)).child(self.input.clone()))
         }
     }
 
