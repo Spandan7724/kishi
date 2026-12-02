@@ -30,6 +30,26 @@ cd kishi
 `install.sh` builds the release binary, installs it to `~/.local/bin/kishi` and adds
 **kishi** to your app launcher. That's the only command you need.
 
+### Windows (new; tested in a Windows 11 VM so far)
+
+Needs Windows 10 or 11, `rustup`, and the Visual Studio Build Tools with "Desktop
+development with C++". Then, in PowerShell:
+
+```powershell
+git clone <this repository> kishi
+cd kishi
+powershell -ExecutionPolicy Bypass -File install.ps1
+```
+
+`install.ps1` builds kishi, installs it to `%LOCALAPPDATA%\Programs\kishi` and adds it to
+the Start menu. Open **kishi** from the Start menu; setup works as below (start at login
+uses the `Run` registry key). On Windows:
+
+- the selection is read through UI Automation. Apps that don't offer it get a Ctrl+C,
+  with your clipboard put back afterwards, except in terminals (where Ctrl+C stops the
+  running program) and while Shift, Alt or Win is held
+- the card is opaque: nothing blurs what's behind it yet
+
 ## Setup is automatic
 
 Open **kishi** from your app launcher. A small card asks for three things:
@@ -91,8 +111,8 @@ Choose the model in settings (`Ctrl+,`): type to filter, `↑`/`↓` and `Enter`
 | **Any OpenAI-compatible endpoint**                         | `Add OpenAI-compatible endpoint` in settings: a name, the base URL (e.g. `https://api.groq.com/openai/v1`) and a key (empty for local servers). kishi lists its models; if it can't, type a model id |
 
 Keys are resolved in this order: the keyring (keys pasted in settings), then
-`api_key_cmd` in the config, then the provider's environment variable (for example
-`INCEPTION_API_KEY`). A daemon started at login only sees your session's environment,
+`api_key_cmd` in the config (run by `sh` on Linux, by `cmd` on Windows; its output is the
+key), then the provider's environment variable (for example `INCEPTION_API_KEY`). A daemon started at login only sees your session's environment,
 so prefer the keyring.
 
 ## Files
@@ -102,6 +122,9 @@ so prefer the keyring.
 | Settings (no secrets)    | `~/.config/kishi/config.toml`                                         |
 | Keys and ChatGPT sign-in | system keyring (fallback `~/.local/share/kishi/auth.json`, mode 0600) |
 | Model list cache         | `~/.cache/kishi/models.json`                                          |
+
+On Windows: settings in `%APPDATA%\kishi`, the key file fallback in
+`%LOCALAPPDATA%\kishi`, the model cache in `%LOCALAPPDATA%\kishi\cache`.
 
 ## Troubleshooting
 
