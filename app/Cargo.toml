@@ -23,6 +23,11 @@ interprocess = "2"
 wayland-client = "0.31"
 wayland-protocols-wlr = { version = "0.3", features = ["client"] }
 
+[build-dependencies]
+# Windows: bundle the Visual C++ runtime, which a clean Windows doesn't have (the UCRT it
+# also needs is part of Windows). Does nothing for other targets.
+static_vcruntime = "3"
+
 [dev-dependencies]
 # Headless windows, simulated input and layout inspection for UI tests (not in the binary).
 gpui = { git = "https://github.com/zed-industries/zed", rev = "7ac54b354902618be46dccf90c06edffdf0b87dd", default-features = false, features = ["wayland", "font-kit", "test-support", "bench-support"] }
