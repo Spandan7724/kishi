@@ -66,7 +66,8 @@ fn stderr(o: &Output) -> String {
     String::from_utf8_lossy(&o.stderr).into_owned()
 }
 
-/// Serves `/v1/models` and `/v1/chat/completions` (a recorded stream) until dropped.
+/// Serves `/v1/models` and `/v1/chat/completions` (a recorded stream) until dropped. Every
+/// request must carry the key `api_key_cmd` prints (`test-key`), or it gets a 401.
 struct MockServer {
     port: u16,
     requests: std::sync::Arc<std::sync::Mutex<Vec<String>>>,
@@ -85,6 +86,7 @@ impl MockServer {
                 let mut reader = BufReader::new(conn.try_clone().unwrap());
                 let mut head = String::new();
                 let mut len = 0;
+                let mut auth = String::new();
                 loop {
                     let mut line = String::new();
                     if reader.read_line(&mut line).unwrap_or(0) == 0 || line == "\r\n" {
@@ -92,6 +94,9 @@ impl MockServer {
                     }
                     if let Some(v) = line.to_ascii_lowercase().strip_prefix("content-length:") {
                         len = v.trim().parse().unwrap_or(0);
+                    }
+                    if line.to_ascii_lowercase().starts_with("authorization:") {
+                        auth = line["authorization:".len()..].trim().to_string();
                     }
                     head.push_str(&line);
                 }
@@ -102,6 +107,15 @@ impl MockServer {
                     break;
                 }
                 seen.lock().unwrap().push(format!("{request_line} {}", String::from_utf8_lossy(&body)));
+                if auth != "Bearer test-key" {
+                    let payload = r#"{"error":{"message":"missing or wrong API key"}}"#;
+                    let _ = write!(
+                        conn,
+                        "HTTP/1.1 401 Unauthorized\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{payload}",
+                        payload.len()
+                    );
+                    continue;
+                }
                 let (ctype, payload) = if request_line.starts_with("GET /v1/models") {
                     ("application/json", r#"{"object":"list","data":[{"id":"mock-large"},{"id":"mock-small"}]}"#.to_string())
                 } else {

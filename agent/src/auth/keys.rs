@@ -159,11 +159,33 @@ pub fn store_key(provider_id: &str) -> String {
     format!("key:{provider_id}")
 }
 
-/// Run `api_key_cmd` through the shell; the trimmed stdout is the key.
+/// `api_key_cmd` as the system shell runs it: `sh -c` on Unix, `cmd /c` on Windows.
+#[cfg(not(windows))]
+fn shell(cmd: &str) -> Command {
+    let mut c = Command::new("sh");
+    c.arg("-c").arg(cmd);
+    c
+}
+
+/// `cmd.exe /d /s /c "<cmd>"`: `/d` skips the user's AutoRun commands (their output would
+/// become part of the key), `/s` keeps the command's own quotes. The line is passed as is:
+/// Rust's argument escaping is for programs that parse arguments like C, which cmd doesn't.
+/// No console window: kishi is a GUI program, so cmd would otherwise open one.
+#[cfg(windows)]
+fn shell(cmd: &str) -> Command {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let mut c = Command::new(std::env::var_os("ComSpec").unwrap_or_else(|| "cmd.exe".into()));
+    c.raw_arg(format!("/d /s /c \"{cmd}\"")).creation_flags(CREATE_NO_WINDOW);
+    c
+}
+
+/// Run `api_key_cmd` through the system shell; the trimmed stdout is the key.
 pub fn run_key_cmd(cmd: &str) -> Result<String> {
-    let out = Command::new("sh").arg("-c").arg(cmd).output().map_err(|e| Error::new(format!("api_key_cmd: {e}")))?;
+    let out = shell(cmd).output().map_err(|e| Error::new(format!("api_key_cmd: {e}")))?;
     if !out.status.success() {
-        return Err(Error::new(format!("api_key_cmd failed ({})", out.status)));
+        let why = String::from_utf8_lossy(&out.stderr).lines().map(str::trim).find(|l| !l.is_empty()).map(|l| format!(": {l}")).unwrap_or_default();
+        return Err(Error::new(format!("api_key_cmd failed ({}){why}", out.status)));
     }
     let key = String::from_utf8_lossy(&out.stdout).trim().to_string();
     if key.is_empty() { Err(Error::new("api_key_cmd printed nothing")) } else { Ok(key) }
@@ -208,6 +230,27 @@ mod tests {
         store.set(&store_key("x"), "from-keyring").unwrap();
         assert_eq!(resolve(&store, "x", Some("echo from-cmd"), Some("X_API_KEY"), &env), Some(("from-keyring".into(), KeySource::Keyring)));
         assert_eq!(resolve(&store, "y", None, Some("Y_API_KEY"), &env), None);
+    }
+
+    #[test]
+    fn key_command_runs_in_the_system_shell() {
+        assert_eq!(run_key_cmd("echo sk-plain").unwrap(), "sk-plain");
+        let failed = run_key_cmd("exit 3").unwrap_err().to_string();
+        assert!(failed.contains("api_key_cmd failed") && failed.contains('3'), "{failed}");
+        // Each shell's own syntax works: variables, chaining, quotes passed through as written.
+        #[cfg(not(windows))]
+        {
+            assert_eq!(run_key_cmd("K=sk-var; echo \"$K\"").unwrap(), "sk-var");
+            assert_eq!(run_key_cmd("echo 'a b'").unwrap(), "a b");
+            assert!(run_key_cmd("true").unwrap_err().to_string().contains("printed nothing"));
+        }
+        #[cfg(windows)]
+        {
+            assert_eq!(run_key_cmd("echo %ComSpec%").unwrap(), std::env::var("ComSpec").unwrap());
+            assert_eq!(run_key_cmd("echo first>nul & echo sk-second").unwrap(), "sk-second");
+            assert_eq!(run_key_cmd("echo \"a b\"").unwrap(), "\"a b\"");
+            assert!(run_key_cmd("type nul").unwrap_err().to_string().contains("printed nothing"));
+        }
     }
 
     #[test]
