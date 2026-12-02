@@ -2,8 +2,8 @@
 //! [`Desktop`] (the compositor: selection, windows, the global shortcut) and [`Session`]
 //! (how kishi gets started: at login, from the app launcher). They vary independently, so
 //! each is chosen on its own. Implemented: Hyprland, and systemd with a freedesktop
-//! launcher entry; on Windows, the hotkey, capture and Replace (start at login to come). Other
-//! systems get a placeholder until their backends exist.
+//! launcher entry; Windows (hotkey, UI Automation, the `Run` key, a Start menu shortcut).
+//! macOS gets a placeholder until its backend exists.
 
 #[cfg(target_os = "linux")]
 pub mod autostart;
@@ -12,7 +12,7 @@ pub mod hyprland;
 pub mod project;
 pub mod selection;
 pub mod shortcut;
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(any(target_os = "linux", windows)))]
 mod unsupported;
 #[cfg(target_os = "linux")]
 mod wayland;
@@ -67,6 +67,14 @@ pub fn app_exe() -> std::path::PathBuf {
         }
         current.unwrap_or(installed)
     }
+    // Windows: where install.ps1 puts it.
+    #[cfg(windows)]
+    {
+        let installed = std::env::var_os("LOCALAPPDATA").map(|d| std::path::PathBuf::from(d).join(r"Programs\kishi\kishi.exe"));
+        if let Some(installed) = installed.filter(|p| p.is_file()) {
+            return installed;
+        }
+    }
     #[cfg(not(target_os = "linux"))]
     current.unwrap_or_default()
 }
@@ -91,7 +99,12 @@ pub fn desktop() -> &'static dyn Desktop {
     &unsupported::Unsupported
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(windows)]
+pub fn session() -> &'static dyn Session {
+    &windows::Startup
+}
+
+#[cfg(not(any(target_os = "linux", windows)))]
 pub fn session() -> &'static dyn Session {
     &unsupported::Unsupported
 }

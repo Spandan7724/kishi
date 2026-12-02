@@ -4,6 +4,9 @@
 
 mod clipboard;
 mod selection;
+mod session;
+
+pub use session::Startup;
 
 use std::sync::Mutex;
 use std::sync::mpsc;
