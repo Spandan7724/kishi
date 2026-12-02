@@ -1,6 +1,8 @@
-//! Headless UI tests: GPUI's test platform with the system's real text shaping and kishi's
-//! bundled fonts, so layouts match the app on every OS CI runs on. Tests check what a frame
-//! actually paints (each glyph and quad, clipped by its content mask), not just layout boxes.
+//! Headless UI tests: GPUI's test platform with real text shaping (cosmic-text, the text
+//! system GPUI uses on Linux) and only kishi's bundled fonts, so every OS CI runs on lays out
+//! exactly the same. Tests check what a frame actually paints (each glyph and quad, clipped
+//! by its content mask), not just layout boxes. The native text systems can't be used here:
+//! macOS builds its platform only on the main thread, and Windows paints no glyphs headless.
 
 use gpui::{App, Bounds, Pixels, ScaledPixels, TestApp, Window, point, px, size};
 
@@ -21,7 +23,8 @@ pub fn isolate() {
 
 pub fn app() -> TestApp {
     isolate();
-    let mut app = TestApp::with_text_system(gpui_platform::current_platform(true).text_system());
+    let text = gpui_wgpu::CosmicTextSystem::new_without_system_fonts(super::theme::UI_FONT);
+    let mut app = TestApp::with_text_system(std::sync::Arc::new(text));
     app.update(|cx: &mut App| {
         crate::load_fonts(cx);
         super::input::bind_keys(cx);

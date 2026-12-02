@@ -15,8 +15,9 @@ needs a desktop or credentials.
 
 ## UI tests (headless)
 
-`app/src/ui/test_support.rs` opens the popup in GPUI's test platform with the system's
-real text shaping and kishi's bundled fonts, then checks what a frame actually paints:
+`app/src/ui/test_support.rs` opens the popup in GPUI's test platform with real text
+shaping (cosmic-text, as GPUI uses on Linux) and only kishi's bundled fonts, so every OS
+lays out identically. It then checks what a frame actually paints:
 every glyph and quad, clipped the way it will be drawn. The rules they hold the UI to:
 
 - nothing visible is painted outside the card, for any text: long or unbroken

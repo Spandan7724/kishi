@@ -26,4 +26,5 @@ wayland-protocols-wlr = { version = "0.3", features = ["client"] }
 [dev-dependencies]
 # Headless windows, simulated input and layout inspection for UI tests (not in the binary).
 gpui = { git = "https://github.com/zed-industries/zed", rev = "7ac54b354902618be46dccf90c06edffdf0b87dd", default-features = false, features = ["wayland", "font-kit", "test-support", "bench-support"] }
-gpui_platform = { git = "https://github.com/zed-industries/zed", rev = "7ac54b354902618be46dccf90c06edffdf0b87dd", default-features = false, features = ["wayland", "font-kit", "test-support", "bench-support"] }
+# The same pure-Rust text system on every OS, so UI tests lay out identically everywhere.
+gpui_wgpu = { git = "https://github.com/zed-industries/zed", rev = "7ac54b354902618be46dccf90c06edffdf0b87dd", default-features = false }
