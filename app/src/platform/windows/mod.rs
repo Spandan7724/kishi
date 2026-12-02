@@ -1,10 +1,13 @@
-//! Windows: the shortcut as a system-wide hotkey, and what the popup needs from the desktop
-//! (the foreground window, the pointer, the monitor). The selection and paste-back are
-//! still to come; until then the popup opens without a quote and Replace leaves the text
-//! on the clipboard.
+//! Windows: the shortcut as a system-wide hotkey, what the popup needs from the desktop
+//! (the selection, the foreground window, the pointer, the monitor), and Replace as a
+//! paste into the window the popup came from.
+
+mod clipboard;
+mod selection;
 
 use std::sync::Mutex;
 use std::sync::mpsc;
+use std::time::{Duration, Instant};
 
 use anyhow::{Result, anyhow, bail};
 use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, HWND, POINT};
@@ -38,8 +41,8 @@ impl Desktop for Windows {
         capture()
     }
 
-    fn paste_into(&self, _: Option<&WindowInfo>, _: &str) -> Result<()> {
-        bail!("pasting isn't supported on Windows yet")
+    fn paste_into(&self, source: Option<&WindowInfo>, text: &str) -> Result<()> {
+        paste_into(source, text)
     }
 
     fn apply_shortcut(&self, shortcut: &str) -> Result<()> {
@@ -69,9 +72,51 @@ impl Desktop for Windows {
 
 // ---------------------------------------------------------------- capture
 
+/// Longest selection kept; anything longer is cut.
+const MAX_SELECTION_CHARS: usize = 20_000;
+
 fn capture() -> Capture {
     let (pointer, monitor) = pointer_and_monitor();
-    Capture { selection: None, window: foreground_window(), pointer, monitor, project: None }
+    let window = foreground_window();
+    let class = window.as_ref().map(|w| w.class.as_str()).unwrap_or_default();
+    let selection = selection::read(class).map(|s| s.chars().take(MAX_SELECTION_CHARS).collect());
+    Capture { selection, window, pointer, monitor, project: None }
+}
+
+// ---------------------------------------------------------------- Replace
+
+fn hwnd_of(w: &WindowInfo) -> Option<HWND> {
+    usize::from_str_radix(w.address.trim_start_matches("0x"), 16).ok().filter(|&a| a != 0).map(|a| a as HWND)
+}
+
+fn wait_until(limit: Duration, mut done: impl FnMut() -> bool) -> bool {
+    let start = Instant::now();
+    while start.elapsed() < limit {
+        if done() {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    done()
+}
+
+/// Put `text` on the clipboard (where it stays), then paste it into the source window with
+/// Ctrl+V, exactly like a manual paste. Keys are only sent once the source window is in
+/// front again (it usually is as soon as the popup closes).
+fn paste_into(source: Option<&WindowInfo>, text: &str) -> Result<()> {
+    clipboard::set_text(text)?;
+    let Some(hwnd) = source.and_then(hwnd_of) else { bail!("no source window was captured; the text is on the clipboard") };
+    // SAFETY: plain queries and a focus request; a closed window just fails them.
+    let in_front = || unsafe { GetForegroundWindow() } == hwnd;
+    if !wait_until(Duration::from_millis(300), in_front) {
+        unsafe { bring_to_front(hwnd) };
+        if !wait_until(Duration::from_millis(300), in_front) {
+            bail!("the source window didn't come back; the text is on the clipboard");
+        }
+    }
+    clipboard::send_ctrl(b'v');
+    crate::debug!("replace: pasted {} chars into {:#x}", text.chars().count(), hwnd as usize);
+    Ok(())
 }
 
 /// The pointer and the work area of the monitor under it (without the taskbar), in GPUI's
@@ -141,7 +186,7 @@ fn foreground_window() -> Option<WindowInfo> {
 /// (GPUI's own activation taps Alt, which shows keyboard hints in the app behind).
 ///
 /// # Safety
-/// `hwnd` must be a live window owned by this thread.
+/// `hwnd` must be a window handle (a closed window just makes the call fail).
 pub unsafe fn bring_to_front(hwnd: HWND) {
     let nudge = INPUT {
         r#type: INPUT_MOUSE,
@@ -151,7 +196,7 @@ pub unsafe fn bring_to_front(hwnd: HWND) {
     unsafe {
         SendInput(1, &nudge, size_of::<INPUT>() as i32);
         let ok = SetForegroundWindow(hwnd) != 0;
-        crate::debug!("popup brought to front: {ok}");
+        crate::debug!("brought {:#x} to front: {ok}", hwnd as usize);
     }
 }
 

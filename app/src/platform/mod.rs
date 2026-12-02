@@ -2,7 +2,7 @@
 //! [`Desktop`] (the compositor: selection, windows, the global shortcut) and [`Session`]
 //! (how kishi gets started: at login, from the app launcher). They vary independently, so
 //! each is chosen on its own. Implemented: Hyprland, and systemd with a freedesktop
-//! launcher entry; on Windows, the hotkey and capture (the rest is in progress). Other
+//! launcher entry; on Windows, the hotkey, capture and Replace (start at login to come). Other
 //! systems get a placeholder until their backends exist.
 
 #[cfg(target_os = "linux")]
