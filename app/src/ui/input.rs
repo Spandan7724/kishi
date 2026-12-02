@@ -259,6 +259,12 @@ impl TextInput {
         if self.selection_reversed { self.selected_range.start } else { self.selected_range.end }
     }
 
+    /// Where the input was last drawn (for tests).
+    #[cfg(test)]
+    pub fn drawn_bounds(&self) -> Option<Bounds<Pixels>> {
+        self.last_bounds
+    }
+
     /// What is drawn: the text, or one dot per character when masked.
     fn display(&self) -> SharedString {
         if self.masked { "•".repeat(self.content.chars().count()).into() } else { self.content.clone() }
@@ -629,6 +635,125 @@ impl Focusable for TextInput {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    use crate::ui::test_support::{Painted, app};
+    use gpui::{MouseButton, TestAppWindow};
+
+    const WIDTH: f32 = 200.;
+
+    struct Host {
+        input: Entity<TextInput>,
+    }
+
+    impl Render for Host {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div().w(px(WIDTH)).flex().font_family(UI_FONT).text_size(px(TEXT_SIZE)).child(self.input.clone())
+        }
+    }
+
+    fn open(masked: bool) -> (gpui::TestApp, TestAppWindow<Host>) {
+        let mut app = app();
+        let w = app.open_window(|window, cx| {
+            let input = cx.new(|cx| {
+                let mut i = TextInput::new(cx, "Ask");
+                i.masked = masked;
+                i
+            });
+            window.focus(&input.read(cx).focus_handle(cx), cx);
+            Host { input }
+        });
+        (app, w)
+    }
+
+    /// Draw, then return what's painted, the input's bounds and its state.
+    fn frame(w: &mut TestAppWindow<Host>) -> (Painted, Bounds<Pixels>, TextInput) {
+        w.draw();
+        w.update(|host, window, cx| {
+            let i = host.input.read(cx);
+            let copy = TextInput {
+                focus_handle: i.focus_handle.clone(),
+                content: i.content.clone(),
+                placeholder: i.placeholder.clone(),
+                selected_range: i.selected_range.clone(),
+                selection_reversed: i.selection_reversed,
+                marked_range: None,
+                last_layout: i.last_layout.clone(),
+                last_bounds: i.last_bounds,
+                scroll_x: i.scroll_x,
+                is_selecting: false,
+                masked: i.masked,
+                list_mode: false,
+            };
+            (Painted::of(window), i.last_bounds.unwrap(), copy)
+        })
+    }
+
+    fn long() -> String {
+        "abcdefghij".repeat(10)
+    }
+
+    #[test]
+    fn long_text_stays_inside_the_input_with_the_cursor_in_view() {
+        for masked in [false, true] {
+            let (_app, mut w) = open(masked);
+            w.simulate_input(&long());
+            let (painted, bounds, input) = frame(&mut w);
+            assert_eq!(input.content.len(), 100, "every character typed");
+            assert!(input.last_layout.as_ref().unwrap().width > bounds.size.width, "the text is wider than the input");
+            assert!(
+                painted.outside(bounds).is_empty(),
+                "masked={masked}: painted outside the input: {:?}",
+                &painted.outside(bounds)[..3.min(painted.outside(bounds).len())]
+            );
+            assert!(painted.glyph_right() > bounds.right() - px(12.), "masked={masked}: the end of the text is shown");
+            let cursor = painted.quads.iter().find(|q| q.size.width < px(2.)).expect("the cursor is drawn");
+            assert!(cursor.right() <= bounds.right() + px(0.5), "masked={masked}: the cursor is inside the input");
+        }
+    }
+
+    #[test]
+    fn home_and_end_scroll_to_each_end() {
+        let (_app, mut w) = open(false);
+        w.simulate_input(&long());
+        w.simulate_keystrokes("home");
+        let (painted, bounds, input) = frame(&mut w);
+        assert_eq!(input.scroll_x, px(0.), "Home shows the start");
+        assert!(painted.outside(bounds).is_empty());
+        w.simulate_keystrokes("end");
+        let (painted, bounds, input) = frame(&mut w);
+        assert!(input.scroll_x > px(0.), "End shows the end again");
+        assert!(painted.outside(bounds).is_empty());
+    }
+
+    #[test]
+    fn deleting_text_brings_the_start_back() {
+        let (_app, mut w) = open(false);
+        w.simulate_input(&long());
+        frame(&mut w);
+        for _ in 0..90 {
+            w.simulate_keystrokes("backspace");
+        }
+        let (painted, bounds, input) = frame(&mut w);
+        assert_eq!(input.content.len(), 10);
+        assert_eq!(input.scroll_x, px(0.), "short text isn't scrolled");
+        assert!(painted.outside(bounds).is_empty());
+    }
+
+    #[test]
+    fn clicks_land_on_the_character_shown_under_the_pointer() {
+        let (_app, mut w) = open(false);
+        w.simulate_input(&long());
+        let (_, bounds, input) = frame(&mut w);
+        let y = bounds.center().y;
+        w.simulate_click(point(bounds.right() - px(1.), y), MouseButton::Left);
+        let (_, _, after) = frame(&mut w);
+        assert!(after.selected_range.start >= 98, "a click at the right edge lands at the end, got {}", after.selected_range.start);
+        w.simulate_click(point(bounds.left() + px(1.), y), MouseButton::Left);
+        let (_, _, after) = frame(&mut w);
+        let first_shown = input.last_layout.as_ref().unwrap().closest_index_for_x(input.scroll_x);
+        assert!(after.selected_range.start.abs_diff(first_shown) <= 1, "a click at the left edge lands on the first character shown");
+        assert!(after.selected_range.start > 50, "not on the hidden start of the text");
+    }
 
     const VIEW: Pixels = px(100.);
 

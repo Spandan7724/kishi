@@ -1,0 +1,9 @@
+{
+ "turns": [
+  {
+   "text": "Prose with an unbroken token: https://example.com/a-very-long-path-segment-without-any-spaces/a-very-long-path-segment-without-any-spaces/a-very-long-path-segment-without-any-spaces/a-very-long-path-segment-without-any-spaces/a-very-long-path-segment-without-any-spaces/a-very-long-path-segment-without-any-spaces/\n\nInline code that is long: `xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx`\n\n```rust\nlet result = items.iter().filter(|item| item.is_active() && item.owner_id == current_user.id).map(|item| item.price * item.quantity).sum::<u64>();\n```\n\nEnd.",
+   "delay_ms": 1,
+   "chunk": 40
+  }
+ ]
+}

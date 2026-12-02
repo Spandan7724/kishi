@@ -22,6 +22,8 @@ use crate::ipc::POPUP_OPEN;
 use crate::platform::{Capture, WindowInfo};
 
 mod settings_view;
+#[cfg(test)]
+mod tests;
 
 actions!(kishi_popup, [Submit, ReplaceSelection, Close, OpenSettings, Detach, Up, Down]);
 
@@ -50,8 +52,8 @@ pub struct Popup {
     placement: Placement,
     project: Option<ProjectContext>,
     project_detached: bool,
-    /// The card height last laid out, to size the surface to it.
-    card_height: f32,
+    /// The card as last laid out, to size the surface to it.
+    card: Bounds<gpui::Pixels>,
     blink_on: bool,
     scroll: ScrollHandle,
     /// The transparent surface below the popup that turns a click outside into a close.
@@ -121,7 +123,7 @@ impl Popup {
             placement,
             project: capture.project,
             project_detached: false,
-            card_height: 0.,
+            card: Bounds::default(),
             blink_on: true,
             scroll: ScrollHandle::new(),
             catcher: None,
@@ -315,10 +317,11 @@ impl Popup {
     /// Size the surface to the card and limit pointer input to the card.
     fn fit(&mut self, card: Bounds<gpui::Pixels>, window: &mut Window) {
         let h = f32::from(card.size.height);
-        if (h - self.card_height).abs() < 0.5 {
+        let grew = (h - f32::from(self.card.size.height)).abs() >= 0.5;
+        self.card = card;
+        if !grew {
             return;
         }
-        self.card_height = h;
         crate::debug!("card height {h}");
         // Outside Linux the window can't be moved, so it opens at full height and stays
         // that size; the card sits at its top or bottom.
