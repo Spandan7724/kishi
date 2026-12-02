@@ -5,13 +5,13 @@
 | Unit tests in `agent/src`, `app/src` | nothing | `cargo test --workspace` |
 | UI tests in `app/src/ui` (headless): the popup laid out with the real fonts, typed into and driven by the agent with scripted answers | nothing | `cargo test --workspace` |
 | `app/tests/cli.rs`: `kishi` refuses commands; `kishi-dev` end to end (scripted answers, a mock HTTP endpoint) | nothing | `cargo test --workspace` |
-| `desktop/`: the real popup on a Hyprland session | Hyprland, `wtype`, `grim`, `wl-clipboard`, Chrome | one script at a time |
+| `desktop/`: the real popup on a Hyprland session | Hyprland, `wtype`, `grim`, `wl-clipboard`, Chrome; ghostty for `sizing.sh`, `replace.sh`, `project-live.sh` (which also needs Zed and Neovim) | one script at a time |
 | `eval/`: answer quality against a live model | a signed-in or keyed model | `tests/eval/run.py [provider/model]` |
 | `perf/`: startup, idle CPU, memory | Hyprland | `tests/perf/measure.sh` |
 
 `tests/check.sh` runs everything in the first three rows plus `cargo fmt --check` and
-clippy with warnings as errors. That's what CI runs, on Linux, macOS and Windows; the rest
-needs a desktop or credentials.
+clippy with warnings as errors. CI runs it on Linux; on macOS and Windows it runs the same
+clippy and tests without the format check. The rest needs a desktop or credentials.
 
 ## UI tests (headless)
 
