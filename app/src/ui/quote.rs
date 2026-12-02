@@ -17,6 +17,7 @@ pub fn is_prose_app(class: &str) -> bool {
     let c = class.to_lowercase();
     [
         "chrome",
+        "msedge",
         "chromium",
         "firefox",
         "zen",

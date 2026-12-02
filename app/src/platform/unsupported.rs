@@ -1,5 +1,5 @@
-//! Placeholder for systems kishi doesn't support yet (macOS and Windows are in progress):
-//! the app builds and runs, but nothing is captured, pasted or started at login.
+//! Placeholder for what kishi doesn't support yet (macOS, and starting at login on
+//! Windows): the app builds and runs, but nothing is captured, pasted or started at login.
 
 use anyhow::{Result, bail};
 

@@ -2,7 +2,8 @@
 //! [`Desktop`] (the compositor: selection, windows, the global shortcut) and [`Session`]
 //! (how kishi gets started: at login, from the app launcher). They vary independently, so
 //! each is chosen on its own. Implemented: Hyprland, and systemd with a freedesktop
-//! launcher entry. Other systems get a placeholder until their backends exist.
+//! launcher entry; on Windows, the hotkey and capture (the rest is in progress). Other
+//! systems get a placeholder until their backends exist.
 
 #[cfg(target_os = "linux")]
 pub mod autostart;
@@ -15,6 +16,8 @@ pub mod shortcut;
 mod unsupported;
 #[cfg(target_os = "linux")]
 mod wayland;
+#[cfg(windows)]
+pub mod windows;
 
 use anyhow::Result;
 
@@ -78,7 +81,12 @@ pub fn session() -> &'static dyn Session {
     &autostart::Systemd
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(windows)]
+pub fn desktop() -> &'static dyn Desktop {
+    &windows::Windows
+}
+
+#[cfg(not(any(target_os = "linux", windows)))]
 pub fn desktop() -> &'static dyn Desktop {
     &unsupported::Unsupported
 }

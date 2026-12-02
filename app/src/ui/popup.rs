@@ -93,6 +93,7 @@ impl Popup {
         // Outside Linux there is no click catcher: clicking elsewhere takes focus away.
         #[cfg(not(target_os = "linux"))]
         subscriptions.push(cx.observe_window_activation(window, |this, window, cx| {
+            crate::debug!("popup active: {}", window.is_window_active());
             if !window.is_window_active() {
                 this.close(window, cx);
             }
@@ -625,21 +626,27 @@ fn popup_options(capture: &Capture, placement: &Placement, _guess: f32) -> Windo
     options(size, point(px(x), px(y)), WindowKind::PopUp)
 }
 
+/// Windows: the native handle of a GPUI window.
+#[cfg(windows)]
+fn hwnd(window: &Window) -> Option<windows_sys::Win32::Foundation::HWND> {
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    // The trait's method: `Window` has its own `window_handle` (GPUI's handle).
+    let handle = HasWindowHandle::window_handle(window).ok()?;
+    let RawWindowHandle::Win32(win32) = handle.as_raw() else { return None };
+    Some(win32.hwnd.get() as _)
+}
+
 /// Windows: limit the full-height window to the card. GPUI's input region does nothing
 /// here, so without this the empty part of the window swallowed clicks meant for the app
 /// below and showed the window's border. A window region clips both drawing and clicks.
 /// A plain rectangle: a rounded region has no antialiasing and would cut the card's edge.
 #[cfg(windows)]
 fn clip_to_card(window: &Window, card: Bounds<gpui::Pixels>) {
-    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
     use windows_sys::Win32::Foundation::{POINT, RECT};
     use windows_sys::Win32::Graphics::Gdi::{ClientToScreen, CreateRectRgn, DeleteObject, SetWindowRgn};
     use windows_sys::Win32::UI::WindowsAndMessaging::GetWindowRect;
 
-    // The trait's method: `Window` has its own `window_handle` (GPUI's handle).
-    let Ok(handle) = HasWindowHandle::window_handle(window) else { return };
-    let RawWindowHandle::Win32(win32) = handle.as_raw() else { return };
-    let hwnd = win32.hwnd.get() as _;
+    let Some(hwnd) = hwnd(window) else { return };
     let scale = window.scale_factor();
     let device = |v: gpui::Pixels| (f32::from(v) * scale).round() as i32;
     // SAFETY: the handle is this live window's; on success the window owns the region,
@@ -719,6 +726,15 @@ pub fn open_with(cx: &mut App, capture: Capture, received: Option<Instant>, star
         let _ = c.update(cx, |c, _, _| c.popup = Some(handle));
         let _ = handle.update(cx, |p, _, _| p.catcher = Some(c));
     }
+    // Windows doesn't let a background app take focus by showing a window: the hotkey
+    // doesn't count as input to kishi.
+    #[cfg(windows)]
+    let _ = handle.update(cx, |_, window, _| {
+        if let Some(hwnd) = hwnd(window) {
+            // SAFETY: the popup's own live window.
+            unsafe { crate::platform::windows::bring_to_front(hwnd) };
+        }
+    });
     let _ = handle.update(cx, |p, window, cx| p.detect_project(detect_input, window, cx));
     POPUP_OPEN.store(true, Ordering::SeqCst);
     cx.global_mut::<AppState>().popup = Some(handle);
