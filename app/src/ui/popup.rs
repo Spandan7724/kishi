@@ -319,10 +319,14 @@ impl Popup {
             return;
         }
         self.card_height = h;
+        crate::debug!("card height {h}");
         // Outside Linux the window can't be moved, so it opens at full height and stays
         // that size; the card sits at its top or bottom.
+        // After the frame, not during it: a resize asked for before the compositor's first
+        // configure is overwritten by it, and the compositor then squeezes the taller frame
+        // into the old size.
         #[cfg(target_os = "linux")]
-        window.resize(Size::new(px(CARD_WIDTH + 2. * SHADOW_PAD), px(h + 2. * SHADOW_PAD)));
+        window.on_next_frame(move |window, _| window.resize(Size::new(px(CARD_WIDTH + 2. * SHADOW_PAD), px(h + 2. * SHADOW_PAD))));
         window.set_input_region(Some(&[card]));
     }
 
@@ -631,7 +635,10 @@ fn options(size: Size<gpui::Pixels>, origin: gpui::Point<gpui::Pixels>, kind: Wi
 fn initial_height(quote: Option<&Quote>) -> f32 {
     let quote_h = quote
         .map(|q| {
-            let lines = if q.prose { q.text.chars().count().div_ceil(62).clamp(1, QUOTE_MAX_LINES) } else { q.text.lines().count().max(1) };
+            // About 62 prose or 54 monospace characters fit on a quote line; long lines wrap.
+            let lines =
+                if q.prose { q.text.chars().count().div_ceil(62) } else { q.text.lines().map(|l| l.chars().count().div_ceil(54).max(1)).sum() }
+                    .clamp(1, QUOTE_MAX_LINES);
             QUOTE_TOP + lines as f32 * if q.prose { SMALL_LINE } else { CODE_LINE }
         })
         .unwrap_or(0.);
