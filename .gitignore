@@ -10,3 +10,6 @@ tests/eval/results.md
 # Build output and dependencies
 target/
 app/target/
+
+# Windows test VM: ISO, disk image, firmware vars (large, local only)
+vm/
