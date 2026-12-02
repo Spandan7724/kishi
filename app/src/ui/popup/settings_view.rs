@@ -666,7 +666,18 @@ impl Popup {
                 .when(selected, |d| d.bg(row_active()))
                 .text_color(if selected || bright { text_1() } else { text_2() })
                 .child(div().overflow_hidden().whitespace_nowrap().text_ellipsis().child(left))
-                .child(div().flex_none().text_size(px(12.)).text_color(text_3()).child(right))
+                // Kept whole up to a cap: the setup card's model line shows a full model id here.
+                .child(
+                    div()
+                        .flex_none()
+                        .max_w(px(220.))
+                        .overflow_hidden()
+                        .whitespace_nowrap()
+                        .text_ellipsis()
+                        .text_size(px(12.))
+                        .text_color(text_3())
+                        .child(right),
+                )
         };
         let children = rows.iter().enumerate().map(|(i, row)| {
             let sel = i == s.selected && row.selectable();

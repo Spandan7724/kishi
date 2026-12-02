@@ -449,11 +449,10 @@ impl Render for Popup {
                 .border_l_2()
                 .border_color(quote_rule())
                 .text_color(text_2())
-                .overflow_hidden()
-                .when(q.prose, |d| d.text_size(px(SMALL_SIZE)).line_height(px(SMALL_LINE)).line_clamp(QUOTE_MAX_LINES))
-                .when(!q.prose, |d| {
-                    d.font_family(MONO_FONT).text_size(px(CODE_SIZE)).line_height(px(CODE_LINE)).max_h(px(CODE_LINE * QUOTE_MAX_LINES as f32))
-                })
+                .line_clamp(QUOTE_MAX_LINES)
+                .text_ellipsis()
+                .when(q.prose, |d| d.text_size(px(SMALL_SIZE)).line_height(px(SMALL_LINE)))
+                .when(!q.prose, |d| d.font_family(MONO_FONT).text_size(px(CODE_SIZE)).line_height(px(CODE_LINE)))
                 .child(q.text.clone())
         });
         let in_settings = self.settings.is_some();
@@ -471,7 +470,17 @@ impl Render for Popup {
             .when(has_thread || in_settings, |d| d.mt(px(4.)).border_t_1().border_color(divider()))
             .child(self.input.clone())
             .when_some(project_name.filter(|_| !in_settings), |d, name| {
-                d.child(div().flex_none().text_size(px(12.)).text_color(text_3()).child(name))
+                d.child(
+                    div()
+                        .flex_none()
+                        .max_w(px(140.))
+                        .overflow_hidden()
+                        .whitespace_nowrap()
+                        .text_ellipsis()
+                        .text_size(px(12.))
+                        .text_color(text_3())
+                        .child(name),
+                )
             });
         let entity = cx.entity();
         let max_h = self.placement.max_height;
