@@ -2962,6 +2962,7 @@ dependencies = [
  "ignore",
  "interprocess",
  "kishi-agent",
+ "raw-window-handle",
  "serde",
  "serde_json",
  "static_vcruntime",
@@ -2969,6 +2970,7 @@ dependencies = [
  "unicode-segmentation",
  "wayland-client",
  "wayland-protocols-wlr",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

@@ -32,8 +32,10 @@ pub const QUOTE_MAX_LINES: usize = 3;
 pub const INPUT_PAD_TOP: f32 = 11.;
 pub const INPUT_PAD_BOTTOM: f32 = 13.;
 
+/// 90% opaque on Linux, where the compositor blurs what's behind the card. Elsewhere
+/// nothing blurs it yet, and the text behind showed through the answer, so it's opaque.
 pub fn card_bg() -> Rgba {
-    rgba(0x16171be6) // rgba(22,23,27,.9)
+    if cfg!(target_os = "linux") { rgba(0x16171be6) } else { rgba(0x16171bff) }
 }
 pub fn hairline() -> Rgba {
     rgba(0xffffff17) // white 9%

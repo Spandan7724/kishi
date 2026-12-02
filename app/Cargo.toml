@@ -23,6 +23,10 @@ interprocess = "2"
 wayland-client = "0.31"
 wayland-protocols-wlr = { version = "0.3", features = ["client"] }
 
+[target.'cfg(windows)'.dependencies]
+raw-window-handle = "0.6"
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_UI_WindowsAndMessaging"] }
+
 [build-dependencies]
 # Windows: bundle the Visual C++ runtime, which a clean Windows doesn't have (the UCRT it
 # also needs is part of Windows). Does nothing for other targets.

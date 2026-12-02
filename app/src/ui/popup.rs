@@ -331,6 +331,8 @@ impl Popup {
         #[cfg(target_os = "linux")]
         window.on_next_frame(move |window, _| window.resize(Size::new(px(CARD_WIDTH + 2. * SHADOW_PAD), px(h + 2. * SHADOW_PAD))));
         window.set_input_region(Some(&[card]));
+        #[cfg(windows)]
+        clip_to_card(window, card);
     }
 
     fn render_paragraph(spans: &[Span], cursor: bool, window: &Window) -> StyledText {
@@ -621,6 +623,41 @@ fn popup_options(capture: &Capture, placement: &Placement, _guess: f32) -> Windo
     let y = if placement.above { m.y + m.height - placement.edge - placement.max_height - SHADOW_PAD } else { m.y + placement.edge - SHADOW_PAD };
     let size = Size::new(px(CARD_WIDTH + 2. * SHADOW_PAD), px(placement.max_height + 2. * SHADOW_PAD));
     options(size, point(px(x), px(y)), WindowKind::PopUp)
+}
+
+/// Windows: limit the full-height window to the card. GPUI's input region does nothing
+/// here, so without this the empty part of the window swallowed clicks meant for the app
+/// below and showed the window's border. A window region clips both drawing and clicks.
+/// A plain rectangle: a rounded region has no antialiasing and would cut the card's edge.
+#[cfg(windows)]
+fn clip_to_card(window: &Window, card: Bounds<gpui::Pixels>) {
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    use windows_sys::Win32::Foundation::{POINT, RECT};
+    use windows_sys::Win32::Graphics::Gdi::{ClientToScreen, CreateRectRgn, DeleteObject, SetWindowRgn};
+    use windows_sys::Win32::UI::WindowsAndMessaging::GetWindowRect;
+
+    // The trait's method: `Window` has its own `window_handle` (GPUI's handle).
+    let Ok(handle) = HasWindowHandle::window_handle(window) else { return };
+    let RawWindowHandle::Win32(win32) = handle.as_raw() else { return };
+    let hwnd = win32.hwnd.get() as _;
+    let scale = window.scale_factor();
+    let device = |v: gpui::Pixels| (f32::from(v) * scale).round() as i32;
+    // SAFETY: the handle is this live window's; on success the window owns the region,
+    // otherwise it's deleted here.
+    unsafe {
+        // A region is measured from the window's outer corner, the card from its client
+        // area, which GPUI insets by an invisible frame.
+        let mut outer = RECT { left: 0, top: 0, right: 0, bottom: 0 };
+        let mut client = POINT { x: 0, y: 0 };
+        if GetWindowRect(hwnd, &mut outer) == 0 || ClientToScreen(hwnd, &mut client) == 0 {
+            return;
+        }
+        let (dx, dy) = (client.x - outer.left, client.y - outer.top);
+        let region = CreateRectRgn(device(card.left()) + dx, device(card.top()) + dy, device(card.right()) + dx, device(card.bottom()) + dy);
+        if !region.is_null() && SetWindowRgn(hwnd, region, 1) == 0 {
+            DeleteObject(region);
+        }
+    }
 }
 
 fn options(size: Size<gpui::Pixels>, origin: gpui::Point<gpui::Pixels>, kind: WindowKind) -> WindowOptions {
