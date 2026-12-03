@@ -1,15 +1,6 @@
-# Planning docs and notes (kept locally, not part of the project code)
-docs/
-
-# Prototypes
+# docs/
 demo/
-
-# Written by tests/eval/run.py on each run
 tests/eval/results.md
-
-# Build output and dependencies
 target/
 app/target/
-
-# Windows test VM: ISO, disk image, firmware vars (large, local only)
 vm/
